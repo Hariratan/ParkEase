@@ -119,7 +119,7 @@ export default function RegisterPage() {
           name="email"
           autoComplete="email"
           inputMode="email"
-          placeholder="your.name@lpu.co.in"
+          placeholder="name@example.com"
           value={values.email}
           onChange={update('email')}
           error={errors.email}
@@ -131,7 +131,7 @@ export default function RegisterPage() {
           label="Registration number"
           name="registrationNumber"
           inputMode="numeric"
-          placeholder="e.g. 12509973"
+          placeholder="e.g. 12304463"
           value={values.registrationNumber}
           onChange={update('registrationNumber')}
           error={errors.registrationNumber}
