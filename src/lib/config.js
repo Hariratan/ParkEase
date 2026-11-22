@@ -47,10 +47,12 @@ export const appInfo = {
   projectTitle: 'Where Did I Park?',
   tagline: 'Find the right campus parking area before you leave your room.',
   university: 'Lovely Professional University',
+  address: 'Phagwara, Punjab',
   course: 'INT335 — Design Thinking',
-  session: '2026–27',
+  session: '2025–2029',
   section: 'K2P25PS',
   facultyMentor: 'Dr. Anuj Sharma',
+  portfolioUrl: 'https://hariratan.netlify.app/',
   teamLead: {
     name: 'Hari Ratan Kumar',
     registrationNumber: '12509973',

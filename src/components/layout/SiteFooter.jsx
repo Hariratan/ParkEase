@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Mail, MapPin, ShieldCheck } from 'lucide-react';
+import { ArrowUpRight, MapPin, ShieldCheck } from 'lucide-react';
 import Logo from './Logo';
 import { appInfo } from '../../lib/config';
 import { ROUTES } from '../../lib/constants';
@@ -57,18 +57,22 @@ export default function SiteFooter({ compact = false }) {
                     <span>
                       {appInfo.university}
                       <br />
-                      {appInfo.course} · Section {appInfo.section}
-                    </span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <Mail className="mt-0.5 h-4 w-4 shrink-0 text-mustard-400" aria-hidden="true" />
-                    <span>
-                      {appInfo.teamLead.name} ({appInfo.teamLead.registrationNumber})
-                      <br />
-                      {appInfo.teamLead.role}
+                      {appInfo.address}
                     </span>
                   </li>
                 </ul>
+                <div className="mt-4 pl-6">
+                  <a
+                    href={appInfo.portfolioUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-sm text-sm font-medium text-navy-200 underline-offset-4 transition hover:text-mustard-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mustard-400 focus-visible:ring-offset-2 focus-visible:ring-offset-navy-950"
+                  >
+                    Developer Portfolio
+                    <ArrowUpRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span className="sr-only">(opens in a new tab)</span>
+                  </a>
+                </div>
               </div>
             </>
           ) : null}
@@ -79,7 +83,8 @@ export default function SiteFooter({ compact = false }) {
             © {new Date().getFullYear()} ParkEase · {appInfo.projectId} {appInfo.projectTitle}
           </p>
           <p>
-            Faculty mentor: {appInfo.facultyMentor} · Academic session {appInfo.session}
+            Faculty mentor: {appInfo.facultyMentor} · Academic session{' '}
+            <span className="whitespace-nowrap">{appInfo.session}</span>
           </p>
         </div>
       </div>
