@@ -1,0 +1,38 @@
+{
+  "name": "parkease-p07",
+  "private": true,
+  "version": "1.1.0",
+  "type": "module",
+  "description": "ParkEase P07 - Where Did I Park? A campus parking finder for Lovely Professional University (INT335 Design Thinking), security-hardened.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:sql": "node scripts/sql-security-test.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.0",
+    "@supabase/supabase-js": "^2.58.0",
+    "leaflet": "^1.9.4",
+    "lucide-react": "^0.469.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-leaflet": "^4.2.1",
+    "react-router-dom": "^7.18.6",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.5.17",
+    "@vitejs/plugin-react": "^5.2.0",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.17",
+    "vite": "^7.3.8",
+    "vitest": "^5.1.1"
+  },
+  "engines": {
+    "node": ">=18.18"
+  }
+}

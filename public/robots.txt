@@ -1,0 +1,7 @@
+# ParkEase — LPU campus parking finder (academic project, P07)
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /app
+
+# The admin console and signed-in student pages are not for search engines.
