@@ -237,11 +237,13 @@ The header set was applied to a local production build through a static server a
 | `VITE_SUPABASE_URL` | Public | Project URL |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Public | `sb_publishable_…`; RLS is the boundary |
 | `VITE_CAMPUS_CENTER_LAT/LNG`, `VITE_CAMPUS_MAP_ZOOM` | Public | Map defaults only |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TELEGRAM_DISPATCH_SECRET`, `PARK_EASE_IP_SALT`, `PARK_EASE_ALLOWED_ORIGINS` | Edge Function secrets | Added by migration `0008`; never in the browser, the repository or the ZIP |
 
 - No secret ever uses a `VITE_` prefix: those values are compiled into the bundle.
 - `.env` is git-ignored and excluded from the delivered ZIP; `.env.example` contains placeholders.
-- The `service_role` key is not used by this project at all. If you ever add it for a maintenance
-  script, keep it in a server environment, never in the SPA.
+- The `service_role` key is not used by the browser at all. Only the two Edge Functions added by
+  `0008` use the copy Supabase injects into their own environment; a unit test scans every shipped
+  file for credential shapes and fails the suite if one appears.
 - The built bundle was searched for key material and long tokens: none found. The only occurrence of
   `sb_secret` is Supabase’s own prefix check inside the SDK — not a credential.
 - **Rotation:** the publishable key can be rotated in Supabase at any time (redeploy afterwards). If a
@@ -258,10 +260,16 @@ The header set was applied to a local production build through a static server a
 | Feedback text and status | `feedback` | Until resolved and pruned by the parking team |
 | Availability and audit records | `parking_status`, `security_audit` | Operational history |
 | Rate-limit events | `rate_limit_events` | Auto-deleted after 24 hours |
+| Notification outbox (masked email, hashed IP, browser family) | `telegram_events` | 90 days, pruned on the next event |
 | Recently viewed areas | Browser `localStorage` | Until cleared by the student |
 | Geolocation | Browser memory (map screen) | Never stored or transmitted |
 
 No analytics, no third-party scripts, no font CDN (Inter is bundled), no tracking pixels.
+
+Telegram notifications are optional. When enabled, messages leave the deployment for Telegram and carry
+only a masked email (`ha•••@gmail.com`), a timestamp, a coarse browser family and a truncated salted IP
+hash — no password, no full address, no user id. See
+[TELEGRAM_NOTIFICATIONS.md](TELEGRAM_NOTIFICATIONS.md) for the full data table and the threat model.
 
 ---
 
@@ -275,8 +283,11 @@ Executed in this environment:
   rejects unknown fields, invalid enums, bad coordinates, unknown buildings and oversized text; the
   feedback rate limit trips on the sixth submission; the audit trail records privileged actions; anon
   can read published parking only.
-- **43 unit tests**: filters, availability logic, form validation, Zod schemas, error mapping, redirect
-  safety.
+- **78 unit tests**: filters, availability logic, form validation, Zod schemas, error mapping, redirect
+  safety, Telegram message templates, the failed-login reporter and a credentials scan of every
+  shipped file.
+- **79 Telegram SQL checks**: outbox triggers, masking, rate limits, dedupe, RLS, grants, attempt cap,
+  retention and recovery.
 - **Browser run** of every flow with the CSP applied: zero console errors, zero CSP violations.
 - **Responsive matrix** across nine viewports: no horizontal overflow.
 - `npm audit`: 0 vulnerabilities.
@@ -298,3 +309,6 @@ settings). Follow the checklist in `DEPLOYMENT.md`.
    from the Supabase dashboard, then review the audit trail.
 5. **XSS report** — the CSP blocks inline script; still treat it as real: inspect the input path, add a
    regression test to the schema suite, and redeploy.
+6. **Telegram alert flood** — `update public.notification_settings set enabled = false where id;` then
+   inspect `telegram_events` for the source. If the bot token is exposed, revoke it in @BotFather,
+   set a new secret, and keep the dispatch secret unchanged.

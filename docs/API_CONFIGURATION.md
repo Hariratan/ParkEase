@@ -25,6 +25,10 @@ Notes:
   every service falls back to the browser preview store. The UI shows a yellow notice.
 - The map centre is **not** a campus coordinate; it is a visual anchor for placeholder pins. Verified
   coordinates live in the database, not in environment variables.
+- Telegram notification secrets (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TELEGRAM_DISPATCH_SECRET`,
+  `PARK_EASE_IP_SALT`) are **not** frontend variables. They live in Edge Function secrets only; the
+  browser derives the reporting URL from `VITE_SUPABASE_URL`. See
+  [TELEGRAM_NOTIFICATIONS.md](TELEGRAM_NOTIFICATIONS.md).
 
 ---
 

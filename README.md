@@ -48,6 +48,10 @@ campus source, and check the availability an administrator last recorded.
   rules, timings and a click-to-place coordinate picker.
 - Manual availability updates with a note, stored with the time and the administrator account.
 - Feedback queue with status management (new → in review → resolved).
+- Optional Telegram alerts for registrations, sign-ins and failed sign-ins, delivered by an Edge
+  Function with secrets kept out of the browser and the repository. Failed sign-ins are labelled
+  unverified client-reported attempts. Off by default; see
+  [`docs/TELEGRAM_NOTIFICATIONS.md`](docs/TELEGRAM_NOTIFICATIONS.md).
 
 **Security**
 
@@ -60,13 +64,15 @@ campus source, and check the availability an administrator last recorded.
   column grants and a trigger.
 - Audit trail for privileged actions, safe error messages (no SQL or stack traces), strict CSP/HSTS
   headers, same-origin redirect allow-list.
-- 43 unit tests and a 63-check SQL security suite (`npm run test:sql`); `npm audit` reports 0
-  vulnerabilities.
+- 78 unit tests, a 63-check SQL security suite (`npm run test:sql`), a 79-check Telegram suite
+  (`npm run test:telegram`) and a static scan that fails the build if a credential shape ever appears
+  in a shipped file; `npm audit` reports 0 vulnerabilities.
 
 **Engineering**
 
 - React 18 + Vite 7, React Router 7, Tailwind CSS 3, Lucide icons, Zod schemas.
-- Supabase (PostgreSQL, Auth, Row Level Security) with seven migrations and a seed file.
+- Supabase (PostgreSQL, Auth, Row Level Security) with eight migrations, two Edge Functions and a seed
+  file.
 - Service layer isolating every database call; a browser-only preview store lets the UI run before a
   Supabase project is connected.
 - Pure filter, validation and availability logic covered by unit tests; migrations, constraints, RLS
@@ -219,6 +225,7 @@ Full instructions: [`docs/DATABASE_SETUP.md`](docs/DATABASE_SETUP.md). Security 
 | [docs/API_CONFIGURATION.md](docs/API_CONFIGURATION.md) | Environment variables, keys, map configuration, adding verified coordinates |
 | [docs/SECURITY.md](docs/SECURITY.md) | Threat model, RLS, validated RPCs, rate limits, headers, incident checklist |
 | [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md) | What was audited, what was found, what was fixed, residual risks |
+| [docs/TELEGRAM_NOTIFICATIONS.md](docs/TELEGRAM_NOTIFICATIONS.md) | Telegram alerts: architecture, privacy, secrets, step-by-step deployment, rollback |
 
 ---
 
@@ -264,8 +271,9 @@ administrator cannot be removed.
 | `npm run dev` | Vite dev server with hot reload |
 | `npm run build` | Production build into `dist/` |
 | `npm run preview` | Serves the built app locally |
-| `npm test` | Runs the Vitest unit suite (43 tests) |
+| `npm test` | Runs the Vitest unit suite (78 tests, including the secrets scan) |
 | `npm run test:sql` | Boots PostgreSQL in-process and runs the 63-check security suite |
+| `npm run test:telegram` | Boots PostgreSQL in-process and runs the 79-check Telegram notification suite |
 | `npm run test:watch` | Vitest in watch mode |
 
 ---

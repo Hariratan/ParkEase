@@ -3,6 +3,7 @@ import * as demo from './demo/demoStore';
 import { mapProfileRow } from './mappers';
 import { AppError, ERROR_CODES, toAppError } from '../lib/errors';
 import { parseWithSchema, profileSchema } from '../lib/schemas';
+import { reportFailedLogin } from './telegramReport';
 
 const AUTH_MESSAGES = [
   [/invalid login credentials/i, 'Unable to sign in. Please check your details and try again.'],
@@ -27,6 +28,20 @@ function mapAuthError(error) {
     }
   }
   return toAppError(error, ERROR_CODES.auth);
+}
+
+/**
+ * Tell the Edge Function that the authentication server rejected this password.
+ * Best-effort and fire-and-forget: the sign-in result is identical with or
+ * without it, no password is sent, and a failure is never shown to the user.
+ * The stored event is labelled unverified/client-reported (see migration 0008).
+ */
+function reportRejectedSignIn(email) {
+  try {
+    void reportFailedLogin(email);
+  } catch {
+    // A notification problem must never affect signing in.
+  }
 }
 
 async function ensureProfile(user) {
@@ -97,7 +112,14 @@ export async function signIn({ email, password }) {
       email: String(email).trim(),
       password,
     });
-    if (error) throw mapAuthError(error);
+    if (error) {
+      // Only a real password rejection is reported. "Email not confirmed",
+      // rate limits and network failures are not failed attempts.
+      if (/invalid login credentials/i.test(String(error.message || ''))) {
+        reportRejectedSignIn(email);
+      }
+      throw mapAuthError(error);
+    }
 
     const profile = await ensureProfile(data.user);
     if (!profile) {

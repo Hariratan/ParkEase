@@ -51,15 +51,17 @@ The SQL lives in `supabase/migrations/` and must run **in filename order**.
 | `0005_admin_bootstrap.sql` | Commented template for the first administrator |
 | `0006_security_hardening.sql` | Validated write functions, server-side rate limiting, audit trail, removal of direct table writes |
 | `0007_admin_provisioning.sql` | `grant_admin_role()` / `revoke_admin_role()` with validation and audit |
+| `0008_telegram_notifications.sql` | Optional Telegram alerts: `telegram_events` outbox, `notification_settings`, masking, auth triggers, `record_failed_login()` — see [TELEGRAM_NOTIFICATIONS.md](TELEGRAM_NOTIFICATIONS.md) |
 
 ### Option A — SQL editor (no tooling)
 
 1. Open **SQL Editor → New query** in the Supabase dashboard.
 2. Paste the contents of `0001_enums.sql` and run it.
-3. Repeat for `0002` … `0007`, in filename order.
+3. Repeat for `0002` … `0008`, in filename order. `0008` is optional: skip it if you do not want
+   Telegram alerts, and the application works exactly as before.
 4. If a statement says the object already exists, that file was already applied — skip it rather than
-   running it twice. `0006` and `0007` are additive: they create functions and tables and remove
-   write grants, and they do not touch existing rows.
+   running it twice. `0006`, `0007` and `0008` are additive: they create functions and tables (and
+   `0006` also removes direct write grants); none of them touches existing rows.
 
 ### Option B — Supabase CLI
 

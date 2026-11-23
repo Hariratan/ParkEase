@@ -32,3 +32,17 @@ enable_confirmations = false
 
 [storage]
 enabled = false
+
+# --- Edge Functions ----------------------------------------------------------
+# Telegram notifications add two functions. Neither is called by a signed-in
+# user, so JWT verification is off and each verifies its own caller:
+#   telegram-notify  <- PostgreSQL pg_net, authenticated by the shared
+#                       TELEGRAM_DISPATCH_SECRET header
+#   auth-event       <- the ParkEase browser, authenticated by the origin
+#                       allow-list plus server-side rate limits in Postgres
+# The [auth] and [auth.email] blocks above are unchanged.
+[functions.telegram-notify]
+verify_jwt = false
+
+[functions.auth-event]
+verify_jwt = false
