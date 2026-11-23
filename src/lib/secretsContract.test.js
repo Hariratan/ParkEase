@@ -52,7 +52,7 @@ function shippedFiles(directory = root, collected = []) {
     if (/\.(png|jpg|jpeg|woff2?|zip|ico|svg)$/i.test(entry.name)) continue;
     if (fs.statSync(full).size > 512 * 1024) continue;
 
-    collected.push(relative);
+    collected.push(relative.replace(/\\/g, '/'));
   }
   return collected;
 }

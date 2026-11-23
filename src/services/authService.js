@@ -157,10 +157,16 @@ export async function signUp({ email, password, fullName, registrationNumber, ve
   }
 
   try {
+    const redirectUrl =
+      typeof window !== 'undefined' && window.location?.origin
+        ? `${window.location.origin}/login`
+        : undefined;
+
     const { data, error } = await supabase.auth.signUp({
       email: String(email).trim(),
       password,
       options: {
+        emailRedirectTo: redirectUrl,
         data: {
           full_name: fullName,
           registration_number: registrationNumber || null,
