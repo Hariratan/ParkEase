@@ -92,6 +92,16 @@ export function buildMessage(event: TelegramEventRow): TelegramMessage | null {
   const payload = event.payload ?? {};
   const when = formatInIndia(event.created_at);
   const email = payload.email ? truncate(payload.email, 120) : 'not reported';
+  const name = payload.name ? truncate(payload.name, 80) : null;
+  const registration = payload.registration_number
+    ? truncate(payload.registration_number, 12)
+    : null;
+
+  // Only present when notification_settings.include_pii is on.
+  const identity = [
+    name ? field('Name', name) : null,
+    registration ? field('Registration no.', registration) : null,
+  ].filter(Boolean) as string[];
 
   if (event.event_type === 'student_registered') {
     const confirmed =
@@ -107,6 +117,7 @@ export function buildMessage(event: TelegramEventRow): TelegramMessage | null {
         '🎓 <b>New student registered</b>',
         '',
         field('Email', email),
+        ...identity,
         field('Email confirmation', confirmed),
         field('Time', when),
         '',
@@ -122,6 +133,7 @@ export function buildMessage(event: TelegramEventRow): TelegramMessage | null {
         '🔐 <b>Student signed in</b>',
         '',
         field('Email', email),
+        ...identity,
         field('Time', when),
         '',
         `<i>${escapeHtml(PROJECT_LABEL)} · recorded by the database, verified by Supabase Auth</i>`,
