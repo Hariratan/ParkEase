@@ -31,6 +31,10 @@ campus source, and check the availability an administrator last recorded.
 **Students**
 
 - Register, sign in, sign out, request a password reset and set a new password.
+- **Book a parking slot**: pick a numbered car (C001–C100) or bike (B001–B150) slot in any area, hold
+  it for three minutes, confirm a 1–6 hour booking, then extend or release it from My bookings.
+  Availability, the one-booking-per-account rule and conflicts are enforced by the database; a
+  reminder arrives an hour before expiry and the slot frees itself automatically.
 - Dashboard with a vehicle-first search, building picker, status summary and recently viewed areas.
 - Parking finder with search, vehicle type, academic building, category, access-permission and status
   filters, sort options, active-filter chips, reset, empty states and shareable URLs.
@@ -48,6 +52,8 @@ campus source, and check the availability an administrator last recorded.
   rules, timings and a click-to-place coordinate picker.
 - Manual availability updates with a note, stored with the time and the administrator account.
 - Feedback queue with status management (new → in review → resolved).
+- Booking console: every booking with the student's name, email and registration number, cancellation,
+  slot activation and the booking rules (capacities, durations, hold, reminder).
 - Optional Telegram alerts for registrations, sign-ins and failed sign-ins, delivered by an Edge
   Function with secrets kept out of the browser and the repository. Failed sign-ins are labelled
   unverified client-reported attempts. Off by default; see
@@ -64,15 +70,17 @@ campus source, and check the availability an administrator last recorded.
   column grants and a trigger.
 - Audit trail for privileged actions, safe error messages (no SQL or stack traces), strict CSP/HSTS
   headers, same-origin redirect allow-list.
-- 78 unit tests, a 63-check SQL security suite (`npm run test:sql`), a 79-check Telegram suite
-  (`npm run test:telegram`) and a static scan that fails the build if a credential shape ever appears
-  in a shipped file; `npm audit` reports 0 vulnerabilities.
+- 95 unit tests, a 63-check SQL security suite (`npm run test:sql`), an 89-check Telegram suite
+  (`npm run test:telegram`), a 101-check booking suite (`npm run test:booking`), an 11-check headless
+  browser smoke test (`npm run test:ui`) and a static scan that fails the build if a credential shape
+  ever appears in a shipped file; `npm audit` reports 0 vulnerabilities.
 
 **Engineering**
 
 - React 18 + Vite 7, React Router 7, Tailwind CSS 3, Lucide icons, Zod schemas.
-- Supabase (PostgreSQL, Auth, Row Level Security) with eight migrations, two Edge Functions and a seed
-  file.
+- Supabase (PostgreSQL, Auth, Row Level Security) with ten migrations, two Edge Functions and a seed
+  file. Booking writes are validated `SECURITY DEFINER` functions with advisory locks, partial unique
+  indexes and an audit trail.
 - Service layer isolating every database call; a browser-only preview store lets the UI run before a
   Supabase project is connected.
 - Pure filter, validation and availability logic covered by unit tests; migrations, constraints, RLS
@@ -226,6 +234,7 @@ Full instructions: [`docs/DATABASE_SETUP.md`](docs/DATABASE_SETUP.md). Security 
 | [docs/SECURITY.md](docs/SECURITY.md) | Threat model, RLS, validated RPCs, rate limits, headers, incident checklist |
 | [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md) | What was audited, what was found, what was fixed, residual risks |
 | [docs/TELEGRAM_NOTIFICATIONS.md](docs/TELEGRAM_NOTIFICATIONS.md) | Telegram alerts: architecture, privacy, secrets, step-by-step deployment, rollback |
+| [docs/BOOKING_SYSTEM.md](docs/BOOKING_SYSTEM.md) | Slot booking: schema, rules, holds, expiry, reminders, admin, deployment, troubleshooting |
 
 ---
 
@@ -271,9 +280,11 @@ administrator cannot be removed.
 | `npm run dev` | Vite dev server with hot reload |
 | `npm run build` | Production build into `dist/` |
 | `npm run preview` | Serves the built app locally |
-| `npm test` | Runs the Vitest unit suite (78 tests, including the secrets scan) |
+| `npm test` | Runs the Vitest unit suite (81 tests, including the secrets scan) |
 | `npm run test:sql` | Boots PostgreSQL in-process and runs the 63-check security suite |
-| `npm run test:telegram` | Boots PostgreSQL in-process and runs the 79-check Telegram notification suite |
+| `npm run test:telegram` | Boots PostgreSQL in-process and runs the 89-check Telegram notification suite |
+| `npm run test:booking` | Boots PostgreSQL in-process and runs the 101-check slot booking suite |
+| `npm run test:ui` | Headless-Chrome smoke test of the built app (needs Chrome and `puppeteer-core`) |
 | `npm run test:watch` | Vitest in watch mode |
 
 ---

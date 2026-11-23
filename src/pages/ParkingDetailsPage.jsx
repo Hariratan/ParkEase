@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Building2,
+  CalendarCheck,
   CheckCircle2,
   ClipboardList,
   Clock3,
@@ -98,6 +99,9 @@ export default function ParkingDetailsPage() {
           <>
             <Button to={ROUTES.find} variant="outline" icon={ArrowLeft}>
               Back
+            </Button>
+            <Button to={ROUTES.booking(location.id)} variant="accent" icon={CalendarCheck}>
+              Book a slot
             </Button>
             <Button
               to={`${ROUTES.feedback}?parking=${location.id}`}

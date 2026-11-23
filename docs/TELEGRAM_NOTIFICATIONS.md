@@ -50,7 +50,8 @@ notification problem can never block a sign-up or a sign-in, and the failure is 
 
 | Data | Stored in Postgres | Sent to Telegram | Retention |
 | --- | --- | --- | --- |
-| Email | masked: `ha•••@gmail.com` | same masked value | 90 days |
+| Email | masked: `ha•••@gmail.com` (full address only when `include_pii` is on) | same value | 90 days |
+| Name, registration number | only when `include_pii` is on | same | 90 days |
 | Full email address | **never** | **never** | — |
 | Password | **never accepted** | **never** | — |
 | User id | only inside an opaque SHA-256 dedupe key | **never** | 90 days |
@@ -58,6 +59,18 @@ notification problem can never block a sign-up or a sign-in, and the failure is 
 | Raw client IP | only in the Edge Function's memory, for the hash | **never** | none |
 | Browser / OS | coarse family (`Chrome`) | same | 90 days |
 | Name, registration number, vehicle | **never** | **never** | — |
+
+`include_pii` is the one switch that changes this table. It defaults to **false**: the masked behaviour
+above. With
+
+```sql
+update public.notification_settings set include_pii = true where id;
+```
+
+new alerts also carry the full email address, the student's name and their registration number. Nothing
+else changes — no password, no user id, the failed-login label and the 90-day retention stay identical —
+but more personal data then leaves the deployment for Telegram, so turn it on only if your administrators
+need it and your Telegram group is private. Existing rows keep whatever they were written with.
 
 Why the trade-offs were made:
 
@@ -100,6 +113,7 @@ They are never copied into a migration, the browser, the documentation or the ZI
 | `notify_signups`, `notify_logins`, `notify_failed_logins` | Per-event switches |
 | `functions_base_url` | `https://<project-ref>.supabase.co/functions/v1` (https only; `http://localhost` allowed for local work) |
 | `dispatch_secret` | Generated value; read it once and copy it into the function secret |
+| `include_pii` | `false` (default) = masked email, no name; `true` = full email, name, registration number (migration `0009`) |
 
 No client role has any privilege on this table, so the secret cannot be read from the browser. Manage
 it from the SQL editor.
@@ -126,14 +140,16 @@ Do this in order. Steps 1–4 touch the database, 5–6 the functions, 7 the sit
    `https://api.telegram.org/bot<token>/getUpdates` in a private window, and read
    `result[0].message.chat.id` (a negative number for groups). Close the tab afterwards.
 
-### 5.3 Apply migration 0008
+### 5.3 Apply migrations 0008 and 0009
 
-The existing `0001`–`0007` were applied by hand in this project, so apply `0008` the same way:
+The existing `0001`–`0007` were applied by hand in this project, so apply `0008` and `0009` the same way:
 
 1. Supabase Dashboard → SQL Editor → New query.
 2. Paste the whole of `supabase/migrations/0008_telegram_notifications.sql`.
 3. Run it once. It is additive and idempotent for its own objects (`create table if not exists`,
    `create or replace`, `drop trigger if exists`).
+4. Repeat with `0009_notification_details.sql` (the opt-in `include_pii` switch). It only replaces
+   functions and adds one column, so it is safe to run after `0008` at any time.
 
 `supabase db push` also works **only** if this project's migration history is tracked by the CLI
 (`supabase_migrations.schema_migrations`). If it is not, `db push` will try to re-apply `0001`–`0007`
@@ -268,9 +284,9 @@ select public.retry_telegram_dispatch();
 
 | Check | Result |
 | --- | --- |
-| `npm test` (unit + contract + secrets scan) | 78 passed |
+| `npm test` (unit + contract + secrets scan) | 81 passed |
 | `npm run test:sql` (existing 0001–0008 suite) | 63 passed |
-| `npm run test:telegram` (new 0008 suite) | 79 passed |
+| `npm run test:telegram` (0008 + 0009 suite) | 89 passed |
 | `npm run build` | Production build succeeded |
 | Edge Function TypeScript | Type-checked with `tsc --strict` using a Deno/`esm.sh` declaration shim |
 | Real Telegram delivery, live deploy, hosted Auth | **Not run** — no token, no service key, and deployment was explicitly out of scope |
@@ -294,6 +310,7 @@ drop function if exists public.record_failed_login(text, text, text);
 drop function if exists public.enqueue_telegram_test();
 drop function if exists public.retry_telegram_dispatch(integer);
 drop function if exists public.claim_telegram_event(uuid);
+drop function if exists public.notification_identity(uuid, jsonb);
 drop function if exists public.enqueue_telegram_event(text, text, jsonb);
 drop function if exists public.mask_email(text);
 drop table if exists public.telegram_events;

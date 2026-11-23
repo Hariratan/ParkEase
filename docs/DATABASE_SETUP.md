@@ -52,15 +52,17 @@ The SQL lives in `supabase/migrations/` and must run **in filename order**.
 | `0006_security_hardening.sql` | Validated write functions, server-side rate limiting, audit trail, removal of direct table writes |
 | `0007_admin_provisioning.sql` | `grant_admin_role()` / `revoke_admin_role()` with validation and audit |
 | `0008_telegram_notifications.sql` | Optional Telegram alerts: `telegram_events` outbox, `notification_settings`, masking, auth triggers, `record_failed_login()` — see [TELEGRAM_NOTIFICATIONS.md](TELEGRAM_NOTIFICATIONS.md) |
+| `0009_notification_details.sql` | Opt-in `include_pii` switch: full email, name and registration number in the alerts (masked by default) |
+| `0010_parking_bookings.sql` | Slot booking: slots (C001–C100 / B001–B150 per area), holds, bookings, notifications, audit, booking RPCs, optional `pg_cron` job — see [BOOKING_SYSTEM.md](BOOKING_SYSTEM.md) |
 
 ### Option A — SQL editor (no tooling)
 
 1. Open **SQL Editor → New query** in the Supabase dashboard.
 2. Paste the contents of `0001_enums.sql` and run it.
-3. Repeat for `0002` … `0008`, in filename order. `0008` is optional: skip it if you do not want
+3. Repeat for `0002` … `0010`, in filename order. `0008` is optional: skip it if you do not want
    Telegram alerts, and the application works exactly as before.
 4. If a statement says the object already exists, that file was already applied — skip it rather than
-   running it twice. `0006`, `0007` and `0008` are additive: they create functions and tables (and
+   running it twice. `0006`–`0010` are additive: they create functions and tables (and
    `0006` also removes direct write grants); none of them touches existing rows.
 
 ### Option B — Supabase CLI
@@ -70,6 +72,13 @@ npm install -g supabase
 supabase login
 supabase link --project-ref your-project-ref
 supabase db push          # applies supabase/migrations in order
+```
+
+`0010` creates the slots for areas that already exist. If you seed **after** the migrations (a fresh
+local database), run this once:
+
+```sql
+select public.booking_sync_slots(null);   -- returns how many slot rows it created
 ```
 
 For a fully local database (requires Docker):

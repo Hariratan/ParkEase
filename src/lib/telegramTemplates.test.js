@@ -1,4 +1,4 @@
- import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   buildMessage,
   constantTimeEqual,
@@ -64,6 +64,38 @@ describe('message templates', () => {
     expect(message.text).toContain('not confirmed yet');
     expect(message.text).toContain('23 Nov 2026, 12:00 AM IST');
     expect(message.text).toContain('verified by Supabase Auth');
+  });
+
+  it('adds the name and registration number when they are present', () => {
+    const message = buildMessage(event('student_registered', {
+      email: 'hari@lpu.in',
+      confirmed: true,
+      masked: false,
+      name: 'Hari Ratan Kumar',
+      registration_number: '12509973',
+    }));
+
+    expect(message.text).toContain('hari@lpu.in');
+    expect(message.text).toContain('Name:');
+    expect(message.text).toContain('Hari Ratan Kumar');
+    expect(message.text).toContain('Registration no.:');
+    expect(message.text).toContain('12509973');
+  });
+
+  it('omits the identity lines when the payload has none', () => {
+    const message = buildMessage(event('student_login', { email: 'ha•••@gmail.com', masked: true }));
+    expect(message.text).not.toContain('Name:');
+    expect(message.text).not.toContain('Registration no.');
+  });
+
+  it('escapes a name that contains markup', () => {
+    const message = buildMessage(event('student_login', {
+      email: 'x@y.test',
+      name: '<b>Bold</b>',
+      registration_number: '12345678',
+    }));
+    expect(message.text).not.toContain('<b>Bold</b>');
+    expect(message.text).toContain('&lt;b&gt;Bold&lt;/b&gt;');
   });
 
   it('renders a sign-in', () => {

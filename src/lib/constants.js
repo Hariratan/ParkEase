@@ -8,6 +8,9 @@ export const ROUTES = {
   find: '/app/find',
   map: '/app/map',
   parking: (id = ':id') => `/app/parking/${id}`,
+  booking: (id = ':id') => `/app/parking/${id}/book`,
+  bookings: '/app/bookings',
+  notifications: '/app/notifications',
   profile: '/app/profile',
   feedback: '/app/feedback',
   admin: '/admin',
@@ -16,6 +19,8 @@ export const ROUTES = {
   adminParkingEdit: (id = ':id') => `/admin/parking/${id}/edit`,
   adminAvailability: '/admin/availability',
   adminFeedback: '/admin/feedback',
+  adminBookings: '/admin/bookings',
+  adminBookingSettings: '/admin/booking-settings',
 };
 
 export const VEHICLE_TYPES = [

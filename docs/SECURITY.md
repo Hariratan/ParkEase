@@ -261,14 +261,24 @@ The header set was applied to a local production build through a static server a
 | Availability and audit records | `parking_status`, `security_audit` | Operational history |
 | Rate-limit events | `rate_limit_events` | Auto-deleted after 24 hours |
 | Notification outbox (masked email, hashed IP, browser family) | `telegram_events` | 90 days, pruned on the next event |
+| Parking bookings (slot, area, window, status) | `parking_bookings` | Kept as booking history |
+| In-app notifications | `user_notifications` | Kept until the account is deleted |
+| Booking audit trail | `booking_audit` | Append-only operational history |
 | Recently viewed areas | Browser `localStorage` | Until cleared by the student |
 | Geolocation | Browser memory (map screen) | Never stored or transmitted |
 
 No analytics, no third-party scripts, no font CDN (Inter is bundled), no tracking pixels.
 
-Telegram notifications are optional. When enabled, messages leave the deployment for Telegram and carry
-only a masked email (`ha•••@gmail.com`), a timestamp, a coarse browser family and a truncated salted IP
-hash — no password, no full address, no user id. See
+Booking writes are `SECURITY DEFINER` functions only: clients have no insert/update/delete grants on
+the six booking tables, availability reads go through a function that always uses `now()` on the
+server, and one-active-booking plus no-overlap are enforced by a partial unique index, an advisory
+lock and a trigger. Full detail: [BOOKING_SYSTEM.md](BOOKING_SYSTEM.md).
+
+Telegram notifications are optional. By default messages carry only a masked email (`ha•••@gmail.com`),
+a timestamp, a coarse browser family and a truncated salted IP hash — no password, no full address, no
+user id. An administrator can opt in to richer alerts with
+`update public.notification_settings set include_pii = true where id;`, which adds the full address,
+name and registration number to the message; that is a deliberate privacy trade-off, off unless set. See
 [TELEGRAM_NOTIFICATIONS.md](TELEGRAM_NOTIFICATIONS.md) for the full data table and the threat model.
 
 ---
@@ -283,10 +293,10 @@ Executed in this environment:
   rejects unknown fields, invalid enums, bad coordinates, unknown buildings and oversized text; the
   feedback rate limit trips on the sixth submission; the audit trail records privileged actions; anon
   can read published parking only.
-- **78 unit tests**: filters, availability logic, form validation, Zod schemas, error mapping, redirect
+- **95 unit tests**: filters, availability logic, form validation, Zod schemas, error mapping, redirect
   safety, Telegram message templates, the failed-login reporter and a credentials scan of every
   shipped file.
-- **79 Telegram SQL checks**: outbox triggers, masking, rate limits, dedupe, RLS, grants, attempt cap,
+- **89 Telegram SQL checks** and **101 booking SQL checks**: outbox triggers, masking, rate limits, dedupe, RLS, grants, attempt cap,
   retention and recovery.
 - **Browser run** of every flow with the CSP applied: zero console errors, zero CSP violations.
 - **Responsive matrix** across nine viewports: no horizontal overflow.

@@ -52,6 +52,7 @@ async function expectFailure(name, sql) {
 const STUDENT = '11111111-1111-1111-1111-111111111111';
 const ADMIN = '22222222-2222-2222-2222-222222222222';
 const NEWCOMER = '44444444-4444-4444-4444-444444444444';
+const DETAILS = '55555555-5555-5555-5555-555555555555';
 
 try {
   await exec(`
@@ -365,6 +366,48 @@ try {
     select id from row
   `))[0].id;
   check('a repeated dedupe key is ignored', typeof dedupeA === 'string' && dedupeB === null);
+
+  // ------------------------------------------------- 0009: opt-in details
+  check('personal details are off by default', (await q(
+    `select include_pii from public.notification_settings`,
+  ))[0].include_pii === false);
+
+  await exec(`update public.notification_settings set include_pii = true;`);
+  await exec(`insert into auth.users (id, email, raw_user_meta_data, email_confirmed_at) values
+    ('${DETAILS}', 'details@lpu.in',
+     '{"full_name":"Details Student","registration_number":"12509974"}', null);`);
+
+  const detailed = await q(`
+    select payload from public.telegram_events
+    where event_type = 'student_registered' and payload ->> 'email' = 'details@lpu.in'
+  `);
+  check('with details on, the full address is queued', detailed.length === 1);
+  check('with details on, the name is queued', detailed[0].payload.name === 'Details Student');
+  check('with details on, the registration number is queued', detailed[0].payload.registration_number === '12509974');
+  check('the payload is flagged as unmasked', detailed[0].payload.masked === false);
+
+  await exec(`update auth.users set last_sign_in_at = '2026-11-23T15:00:00Z' where id = '${DETAILS}';`);
+  const detailedLogin = await q(`
+    select payload from public.telegram_events
+    where event_type = 'student_login' and payload ->> 'email' = 'details@lpu.in'
+  `);
+  check('the sign-in alert also carries the name', detailedLogin[0]?.payload.name === 'Details Student');
+
+  await exec(`delete from public.rate_limit_events;`);
+  await q(`select public.record_failed_login('details@lpu.in', null, 'Chrome')`);
+  const detailedFailure = await q(`
+    select payload from public.telegram_events
+    where event_type = 'failed_login' and payload ->> 'email' = 'details@lpu.in'
+  `);
+  check('the failed-attempt alert carries the full address', detailedFailure[0]?.payload.email === 'details@lpu.in');
+  check('the failed attempt stays labelled unverified', detailedFailure[0]?.payload.verified === false);
+  check('no name is looked up for a failed attempt', detailedFailure[0]?.payload.name === undefined
+    || detailedFailure[0]?.payload.name === null);
+
+  await exec(`update public.notification_settings set include_pii = false;`);
+  check('details can be switched off again', (await q(
+    `select include_pii from public.notification_settings`,
+  ))[0].include_pii === false);
 
   console.log(failures === 0 ? `\nALL ${passes} TELEGRAM CHECKS PASSED` : `\n${failures} TELEGRAM CHECK(S) FAILED (${passes} passed)`);
   process.exit(failures === 0 ? 0 : 1);

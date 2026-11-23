@@ -1,5 +1,5 @@
 import { NavLink } from 'react-router-dom';
-import { LayoutDashboard, Map, MessageSquare, Search } from 'lucide-react';
+import { CalendarCheck, LayoutDashboard, Map, Search } from 'lucide-react';
 import { ROUTES } from '../../lib/constants';
 import { classNames } from '../../lib/format';
 
@@ -7,7 +7,7 @@ const ITEMS = [
   { to: ROUTES.dashboard, label: 'Home', icon: LayoutDashboard, end: true },
   { to: ROUTES.find, label: 'Find', icon: Search },
   { to: ROUTES.map, label: 'Map', icon: Map },
-  { to: ROUTES.feedback, label: 'Feedback', icon: MessageSquare },
+  { to: ROUTES.bookings, label: 'Bookings', icon: CalendarCheck },
 ];
 
 export default function BottomNav() {

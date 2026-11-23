@@ -19,6 +19,9 @@ import CampusMapPage from './pages/CampusMapPage';
 import ParkingDetailsPage from './pages/ParkingDetailsPage';
 import ProfilePage from './pages/ProfilePage';
 import FeedbackPage from './pages/FeedbackPage';
+import BookingPage from './pages/BookingPage';
+import MyBookingsPage from './pages/MyBookingsPage';
+import NotificationsPage from './pages/NotificationsPage';
 import NotFoundPage from './pages/NotFoundPage';
 
 import AdminDashboardPage from './pages/admin/AdminDashboardPage';
@@ -26,6 +29,8 @@ import AdminParkingListPage from './pages/admin/AdminParkingListPage';
 import AdminParkingFormPage from './pages/admin/AdminParkingFormPage';
 import AdminAvailabilityPage from './pages/admin/AdminAvailabilityPage';
 import AdminFeedbackPage from './pages/admin/AdminFeedbackPage';
+import AdminBookingsPage from './pages/admin/AdminBookingsPage';
+import AdminBookingSettingsPage from './pages/admin/AdminBookingSettingsPage';
 
 export default function App() {
   return (
@@ -55,6 +60,9 @@ export default function App() {
                 <Route path="app/find" element={<FindParkingPage />} />
                 <Route path="app/map" element={<CampusMapPage />} />
                 <Route path="app/parking/:id" element={<ParkingDetailsPage />} />
+                <Route path="app/parking/:id/book" element={<BookingPage />} />
+                <Route path="app/bookings" element={<MyBookingsPage />} />
+                <Route path="app/notifications" element={<NotificationsPage />} />
                 <Route path="app/profile" element={<ProfilePage />} />
                 <Route path="app/feedback" element={<FeedbackPage />} />
               </Route>
@@ -68,6 +76,8 @@ export default function App() {
                 <Route path="parking/:id/edit" element={<AdminParkingFormPage />} />
                 <Route path="availability" element={<AdminAvailabilityPage />} />
                 <Route path="feedback" element={<AdminFeedbackPage />} />
+                <Route path="bookings" element={<AdminBookingsPage />} />
+                <Route path="booking-settings" element={<AdminBookingSettingsPage />} />
               </Route>
             </Route>
           </Routes>

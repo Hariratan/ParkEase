@@ -52,7 +52,7 @@ function shippedFiles(directory = root, collected = []) {
     if (/\.(png|jpg|jpeg|woff2?|zip|ico|svg)$/i.test(entry.name)) continue;
     if (fs.statSync(full).size > 512 * 1024) continue;
 
-    collected.push(relative.replace(/\\/g, '/'));
+    collected.push(relative);
   }
   return collected;
 }
@@ -115,7 +115,7 @@ describe('migration history', () => {
     .filter((file) => file.endsWith('.sql'))
     .sort();
 
-  it('keeps 0001–0007 and adds exactly one new migration', () => {
+  it('keeps 0001–0007 and adds only the notification migrations', () => {
     expect(migrations).toEqual([
       '0001_enums.sql',
       '0002_core_tables.sql',
@@ -125,6 +125,8 @@ describe('migration history', () => {
       '0006_security_hardening.sql',
       '0007_admin_provisioning.sql',
       '0008_telegram_notifications.sql',
+      '0009_notification_details.sql',
+      '0010_parking_bookings.sql',
     ]);
   });
 

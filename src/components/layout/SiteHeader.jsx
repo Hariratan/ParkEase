@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
+  Bell,
+  CalendarCheck,
   LayoutDashboard,
   LogOut,
   Map,
@@ -16,11 +18,13 @@ import Button from '../ui/Button';
 import { useAuth } from '../../context/AuthContext';
 import { ROUTES } from '../../lib/constants';
 import { classNames, initials } from '../../lib/format';
+import { useNotifications } from '../../hooks/useNotifications';
 
 const STUDENT_LINKS = [
   { to: ROUTES.dashboard, label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: ROUTES.find, label: 'Find parking', icon: Search },
   { to: ROUTES.map, label: 'Campus map', icon: Map },
+  { to: ROUTES.bookings, label: 'My bookings', icon: CalendarCheck },
   { to: ROUTES.feedback, label: 'Feedback', icon: MessageSquare },
 ];
 
@@ -29,6 +33,7 @@ export default function SiteHeader({ variant = 'public' }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [open, setOpen] = useState(false);
+  const { unread } = useNotifications({ enabled: isAuthenticated, pollMs: 120_000 });
 
   useEffect(() => {
     setOpen(false);
@@ -148,6 +153,18 @@ export default function SiteHeader({ variant = 'public' }) {
                   Admin console
                 </Button>
               ) : null}
+              <Link
+                to={ROUTES.notifications}
+                className="relative rounded-lg p-2 text-ink-muted transition hover:bg-surface-sunken hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy-400"
+                aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
+              >
+                <Bell className="h-5 w-5" aria-hidden="true" />
+                {unread > 0 ? (
+                  <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-mustard-400 px-1 text-[10px] font-bold text-navy-950">
+                    {unread > 9 ? '9+' : unread}
+                  </span>
+                ) : null}
+              </Link>
               <Link
                 to={ROUTES.profile}
                 className="flex items-center gap-2 rounded-full border border-surface-border px-2.5 py-1.5 text-sm font-medium text-ink transition hover:bg-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy-400"

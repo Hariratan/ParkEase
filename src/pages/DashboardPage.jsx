@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
   Bike,
+  CalendarCheck,
   Building2,
   Car,
   Compass,
@@ -25,12 +26,66 @@ import { useAuth } from '../context/AuthContext';
 import { useParkingData } from '../hooks/useParkingData';
 import { useRecentViews } from '../hooks/useRecentViews';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
+import { useTicker } from '../hooks/useBookingBoards';
+import { getMyBookings } from '../services/bookingService';
+import { BOOKING_VEHICLE_LABELS, formatDurationLeft, remainingMs } from '../lib/booking';
 import { filterAndRankParking } from '../lib/parkingFilters';
 import { summariseAvailability } from '../lib/availability';
 import { ROUTES, VEHICLE_TYPES } from '../lib/constants';
 import { classNames } from '../lib/format';
 
 const VEHICLE_ICONS = { 'two-wheeler': Bike, 'four-wheeler': Car };
+
+/** Compact "you are parked now" strip; hidden when there is no active booking. */
+function ActiveBookingStrip() {
+  const [booking, setBooking] = useState(null);
+  const now = useTicker(Boolean(booking));
+
+  useEffect(() => {
+    let alive = true;
+    getMyBookings(1)
+      .then((payload) => {
+        if (alive) setBooking(payload?.active || null);
+      })
+      .catch(() => {
+        // The dashboard still works without booking data.
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  if (!booking) return null;
+
+  const left = remainingMs(booking.expiresAt, now);
+
+  return (
+    <Card tone="dark" className="mb-6 animate-fade-up">
+      <CardBody className="flex flex-wrap items-center justify-between gap-4 py-5">
+        <div className="flex items-start gap-3">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/10 text-mustard-300">
+            <CalendarCheck className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-mustard-300">
+              Active booking
+            </p>
+            <p className="mt-1 text-base font-semibold text-white">
+              Slot {booking.slotCode} · {booking.areaName}
+            </p>
+            <p className="text-xs text-navy-200">
+              {BOOKING_VEHICLE_LABELS[booking.vehicleType] || booking.vehicleType} ·{' '}
+              {formatDurationLeft(left)}
+            </p>
+          </div>
+        </div>
+        <Button to={ROUTES.bookings} variant="accent" size="sm" icon={ArrowRight}>
+          Manage booking
+        </Button>
+      </CardBody>
+    </Card>
+  );
+}
 
 export default function DashboardPage() {
   useDocumentTitle('Dashboard');
@@ -89,6 +144,8 @@ export default function DashboardPage() {
           </Button>
         }
       />
+
+      <ActiveBookingStrip />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         {/* Search panel */}

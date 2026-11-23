@@ -2,11 +2,13 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   Activity,
   ArrowLeft,
+  CalendarCheck,
   ClipboardList,
   LayoutDashboard,
   LogOut,
   Menu,
   MessageSquare,
+  Settings2,
   SquareParking,
   X,
 } from 'lucide-react';
@@ -22,6 +24,8 @@ const ADMIN_LINKS = [
   { to: ROUTES.adminParking, label: 'Parking areas', icon: SquareParking },
   { to: ROUTES.adminAvailability, label: 'Availability', icon: Activity },
   { to: ROUTES.adminFeedback, label: 'Feedback', icon: MessageSquare },
+  { to: ROUTES.adminBookings, label: 'Slot bookings', icon: CalendarCheck },
+  { to: ROUTES.adminBookingSettings, label: 'Booking settings', icon: Settings2 },
 ];
 
 export default function AdminLayout() {
