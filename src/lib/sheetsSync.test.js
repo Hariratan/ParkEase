@@ -323,6 +323,77 @@ describe('sync-to-google-sheets handler', () => {
     expect(sent.row[1]).toBe('test@example.com');
   });
 
+  it('answers ping without any session, for the Supabase dashboard tester', async () => {
+    const { calls } = installFetch(
+      fakeResponse({
+        success: true,
+        action: 'ping',
+        spreadsheet: 'ParkEase',
+        tabs: ['Dashboard', 'Give Feedback', 'Raise a Problem'],
+        headers: {
+          feedback: FEEDBACK_HEADERS,
+          problem: PROBLEM_HEADERS,
+        },
+      }),
+    );
+
+    const response = await handleRequest(makeRequest({ action: 'ping' }, { token: '' }));
+    const payload = await response.json();
+    const text = JSON.stringify(payload);
+
+    expect(response.status).toBe(200);
+    expect(payload).toMatchObject({
+      success: true,
+      action: 'ping',
+      checks: {
+        spreadsheetReadable: true,
+        tabs: { feedback: true, problem: true },
+        headers: { feedback: true, problem: true },
+        hints: [],
+      },
+    });
+
+    // Read-only and anonymous: it must not reveal the workbook name, a secret or
+    // any row content.
+    expect(text).not.toContain('ParkEase');
+    expect(text).not.toContain(ENV.GOOGLE_SHEETS_SHARED_SECRET);
+    expect(text).not.toContain('studentName');
+
+    const toScript = calls.find((call) => call.url.includes('script.google.com'));
+    expect(JSON.parse(toScript.options.body)).toMatchObject({ action: 'ping', secret: ENV.GOOGLE_SHEETS_SHARED_SECRET });
+  });
+
+  it('explains a missing tab or a wrong header row in the ping answer', async () => {
+    installFetch(
+      fakeResponse({
+        success: true,
+        action: 'ping',
+        spreadsheet: 'ParkEase',
+        tabs: ['Dashboard'],
+        headers: { feedback: null, problem: null },
+      }),
+    );
+
+    const response = await handleRequest(makeRequest({ action: 'ping' }, { token: '' }));
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.checks.tabs).toEqual({ feedback: false, problem: false });
+    expect(payload.checks.hints.join(' ')).toMatch(/Give Feedback/);
+    expect(payload.checks.hints.join(' ')).toMatch(/Raise a Problem/);
+  });
+
+  it('reports a script failure during ping instead of a false success', async () => {
+    installFetch(fakeResponse({ success: false, error: { code: 'script_error', message: 'boom' } }));
+
+    const response = await handleRequest(makeRequest({ action: 'ping' }, { token: '' }));
+    const payload = await response.json();
+
+    expect(response.status).toBe(502);
+    expect(payload.success).toBe(false);
+    expect(payload.error.code).toBe('script_error');
+  });
+
   it('refuses a call without a valid session', async () => {
     installFetch(fakeResponse({ success: true, row: 2 }));
 
