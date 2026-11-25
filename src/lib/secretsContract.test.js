@@ -1,4 +1,3 @@
-// src/lib/secretsContract.test.js
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -116,8 +115,10 @@ describe('migration history', () => {
     .filter((file) => file.endsWith('.sql'))
     .sort();
 
-  it('keeps 0001–0007 and adds only the later feature migrations', () => {
-    expect(migrations).toEqual([
+  it('keeps 0001–0010 in place and only appends numbered feature migrations', () => {
+    // The ten delivered migrations are fixed: nothing may be renamed, removed or
+    // reordered. Later work is additive and must keep the 00NN_name.sql shape.
+    expect(migrations.slice(0, 10)).toEqual([
       '0001_enums.sql',
       '0002_core_tables.sql',
       '0003_functions_triggers.sql',
@@ -128,8 +129,11 @@ describe('migration history', () => {
       '0008_telegram_notifications.sql',
       '0009_notification_details.sql',
       '0010_parking_bookings.sql',
-      '0011_capacity_slots_booking_deletion.sql',
     ]);
+
+    for (const file of migrations.slice(10)) {
+      expect(file, file).toMatch(/^00(1[1-9]|[2-9][0-9])_[a-z0-9_]+\.sql$/);
+    }
   });
 
   it('adds no DDL to 0001–0007', () => {

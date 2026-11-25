@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import PageHeader from '../components/shared/PageHeader';
 import ParkingCard from '../components/shared/ParkingCard';
+import PortfolioCard from '../components/shared/PortfolioCard';
 import Card, { CardBody, CardHeader } from '../components/ui/Card';
 import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
@@ -31,6 +32,7 @@ import { getMyBookings } from '../services/bookingService';
 import { BOOKING_VEHICLE_LABELS, formatDurationLeft, remainingMs } from '../lib/booking';
 import { filterAndRankParking } from '../lib/parkingFilters';
 import { summariseAvailability } from '../lib/availability';
+import { appInfo } from '../lib/config';
 import { ROUTES, VEHICLE_TYPES } from '../lib/constants';
 import { classNames } from '../lib/format';
 
@@ -399,6 +401,24 @@ export default function DashboardPage() {
           Follow campus signage if it differs from this app.
         </Alert>
       </div>
+
+      {/*
+        Portfolio and course credits. The desktop footer shows the same block on the
+        right, immediately above the faculty mentor; the app layout hides the footer
+        on small screens (the bottom navigation replaces it), so this keeps the same
+        information available on a phone.
+      */}
+      <section className="mt-8 lg:hidden" aria-label="Developer portfolio and course credits">
+        <PortfolioCard variant="light" />
+        <div className="mt-3 space-y-1 text-xs leading-relaxed text-ink-muted">
+          <p>
+            <span className="font-semibold text-ink-soft">Faculty Mentor:</span> {appInfo.facultyMentor}
+          </p>
+          <p>
+            <span className="font-semibold text-ink-soft">Academic Session:</span> {appInfo.session}
+          </p>
+        </div>
+      </section>
     </>
   );
 }
