@@ -18,7 +18,7 @@ import Badge from '../../components/ui/Badge';
 import Alert from '../../components/ui/Alert';
 import { Skeleton } from '../../components/ui/Spinner';
 import { getDashboardStats } from '../../services/parkingService';
-import { listFeedback } from '../../services/feedbackService';
+import { listAdminProblems, listAdminSurveys, listFeedback } from '../../services/feedbackService';
 import { FEEDBACK_STATUSES, ROUTES } from '../../lib/constants';
 import { formatDateTime } from '../../lib/format';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
@@ -32,11 +32,45 @@ export default function AdminDashboardPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([getDashboardStats(), listFeedback()])
-      .then(([statsResult, feedbackResult]) => {
+    Promise.all([getDashboardStats(), listFeedback(), listAdminSurveys(20), listAdminProblems(20)])
+      .then(([statsResult, feedbackResult, surveyRows, problemRows]) => {
         if (!active) return;
-        setStats(statsResult);
-        setFeedback(feedbackResult.slice(0, 4));
+
+        // Recent submissions across all three sources, newest first.
+        const legacy = feedbackResult.map((item) => ({ ...item, kind: 'legacy' }));
+        const surveys = surveyRows.map((item) => ({
+          id: `survey-${item.id}`,
+          kind: 'survey',
+          subject: 'Feedback survey',
+          message: item.suggestions || `Overall ${item.overall} · ${item.recommend}`,
+          author_name: item.student_name,
+          status: item.status,
+          created_at: item.created_at,
+        }));
+        const problems = problemRows.map((item) => ({
+          id: `problem-${item.id}`,
+          kind: 'problem',
+          subject: `Problem: ${item.category}`,
+          message: item.description,
+          author_name: item.student_name,
+          status: item.status,
+          created_at: item.created_at,
+        }));
+
+        const merged = [...surveys, ...problems, ...legacy]
+          .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+          .slice(0, 4);
+
+        const newSubmissions =
+          surveyRows.filter((row) => row.status === 'new').length +
+          problemRows.filter((row) => row.status === 'new').length;
+
+        setStats({
+          ...statsResult,
+          feedbackNew: (statsResult.feedbackNew || 0) + newSubmissions,
+          feedbackTotal: (statsResult.feedbackTotal || 0) + surveyRows.length + problemRows.length,
+        });
+        setFeedback(merged);
       })
       .catch((err) => {
         if (active) setError(err.message || 'Dashboard data could not be loaded.');

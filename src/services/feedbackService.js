@@ -291,6 +291,96 @@ export async function submitProblemReport({ values, profile, submissionKey }) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Administrator views for the redesigned submissions
+// ---------------------------------------------------------------------------
+
+const ADMIN_LIMIT = 200;
+
+/** Map a stored status onto the three states the admin screens already use. */
+export function mapAdminStatus(status) {
+  const value = String(status || '').toLowerCase();
+  if (value === 'resolved' || value === 'closed') return 'resolved';
+  if (value === 'reviewed' || value === 'in review' || value === 'in progress' || value === 'in_review') {
+    return 'in_review';
+  }
+  return 'new';
+}
+
+/** Every feedback survey, newest first. Administrators only (RLS enforces it). */
+export async function listAdminSurveys(limit = ADMIN_LIMIT) {
+  if (!isSupabaseConfigured || !supabase) return [];
+
+  const bounded = Math.max(1, Math.min(Number(limit) || ADMIN_LIMIT, 500));
+
+  try {
+    const { data, error } = await supabase
+      .from('feedback_surveys')
+      .select(
+        'id, overall_experience, ease_of_use, ui_design, feature_usefulness, recommend_parkease, suggestions, status, sheets_sync_status, created_at, profiles(full_name, email)',
+      )
+      .order('created_at', { ascending: false })
+      .limit(bounded);
+
+    if (error) throw toAppError(error);
+
+    return (data || []).map((row) => ({
+      id: row.id,
+      kind: 'survey',
+      student_name: row.profiles?.full_name || 'Student',
+      student_email: row.profiles?.email || '',
+      overall: row.overall_experience,
+      ease: row.ease_of_use,
+      ui: row.ui_design,
+      usefulness: row.feature_usefulness,
+      recommend: row.recommend_parkease,
+      suggestions: row.suggestions || '',
+      status: mapAdminStatus(row.status),
+      storedStatus: row.status,
+      sheetsSynced: row.sheets_sync_status === 'synced',
+      created_at: row.created_at,
+    }));
+  } catch (error) {
+    throw toAppError(error);
+  }
+}
+
+/** Every problem report, newest first. Administrators only (RLS enforces it). */
+export async function listAdminProblems(limit = ADMIN_LIMIT) {
+  if (!isSupabaseConfigured || !supabase) return [];
+
+  const bounded = Math.max(1, Math.min(Number(limit) || ADMIN_LIMIT, 500));
+
+  try {
+    const { data, error } = await supabase
+      .from('problem_reports')
+      .select(
+        'id, problem_category, severity, problem_description, contact_permission, status, sheets_sync_status, created_at, profiles(full_name, email)',
+      )
+      .order('created_at', { ascending: false })
+      .limit(bounded);
+
+    if (error) throw toAppError(error);
+
+    return (data || []).map((row) => ({
+      id: row.id,
+      kind: 'problem',
+      student_name: row.profiles?.full_name || 'Student',
+      student_email: row.profiles?.email || '',
+      category: row.problem_category,
+      severity: row.severity,
+      description: row.problem_description,
+      contact: Boolean(row.contact_permission),
+      status: mapAdminStatus(row.status),
+      storedStatus: row.status,
+      sheetsSynced: row.sheets_sync_status === 'synced',
+      created_at: row.created_at,
+    }));
+  } catch (error) {
+    throw toAppError(error);
+  }
+}
+
 /**
  * The student's own submissions of both kinds, newest first.
  * Reads through RLS (own rows only) — no table write is granted to the client.

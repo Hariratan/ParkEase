@@ -16,9 +16,11 @@ export const supabase = isSupabaseConfigured
         detectSessionInUrl: true,
         storageKey: 'parkease-auth',
       },
-      global: {
-        headers: { 'x-application-name': 'parkease-p07' },
-      },
+      // No custom global headers: a browser cross-origin call must pass a CORS
+      // preflight, and every extra header has to be allow-listed by the target.
+      // `x-application-name` was rejected by the Edge Function's preflight, which
+      // stopped the Google Sheets call before it was ever sent. The SDK's own
+      // headers (apikey, authorization, content-type, x-client-info) are allowed.
     })
   : null;
 
