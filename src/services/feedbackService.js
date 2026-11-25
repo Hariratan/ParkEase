@@ -7,6 +7,7 @@ import {
   buildFeedbackSheetPayload,
   buildProblemSheetPayload,
   feedbackSurveyPayload,
+  interpretSyncResult,
   problemReportPayload,
 } from '../lib/feedbackSurvey';
 
@@ -24,6 +25,7 @@ import {
  */
 
 const SHEETS_FUNCTION = 'sync-to-google-sheets';
+const SHEETS_TIMEOUT_MS = 20000;
 const PREVIEW_SUBMIT_MESSAGE =
   'Submitting feedback needs the ParkEase database. Add your Supabase URL and publishable key to .env.';
 
@@ -151,14 +153,27 @@ async function recordSheetSync(kind, id, status, message = null) {
   }
 }
 
+/** Resolve a slow invocation instead of leaving the form spinning forever. */
+function withTimeout(promise, ms) {
+  return Promise.race([
+    promise,
+    new Promise((resolve) => {
+      setTimeout(() => resolve({ data: null, error: new Error('timeout') }), ms);
+    }),
+  ]);
+}
+
 /**
  * Invoke the deployed Edge Function exactly once for a newly created row.
  *
- * Idempotency: this is only called when the SQL function reports created: true.
- * A retried form submission returns created: false and never reaches here, so a
- * double click or a network retry cannot add a second sheet row. There is no
- * automatic retry either — a failed copy is recorded for an administrator
- * instead of being resent blindly.
+ * It is not enough for the request to reach the function: the function only
+ * answers success:true after Google Apps Script confirms the row it appended.
+ * Anything else — an HTTP error, a rejected script, an unreadable response, a
+ * timeout — is recorded as a failed copy, while the Supabase row stays saved.
+ *
+ * Idempotency: this is only called when the SQL function reports created: true,
+ * and the row id is sent as submissionId so the Apps Script skips a repeat
+ * instead of appending a second line. Nothing retries automatically.
  */
 async function copyToGoogleSheets({ action, data, kind, id }) {
   if (!isSupabaseConfigured || !supabase) {
@@ -166,12 +181,24 @@ async function copyToGoogleSheets({ action, data, kind, id }) {
   }
 
   try {
-    const { error } = await supabase.functions.invoke(SHEETS_FUNCTION, {
-      body: { action, data },
-    });
+    const invocation = supabase
+      .functions.invoke(SHEETS_FUNCTION, {
+        body: { action, submissionId: id, data },
+      })
+      .catch((error) => ({ data: null, error }));
+
+    const { data: result, error } = await withTimeout(invocation, SHEETS_TIMEOUT_MS);
 
     if (error) {
-      await recordSheetSync(kind, id, 'failed', 'The spreadsheet copy was not confirmed.');
+      const reason = error?.message === 'timeout' ? 'timed out' : 'was not reachable';
+      await recordSheetSync(kind, id, 'failed', `The spreadsheet copy ${reason}.`);
+      return { sheetsSynced: false, sheetsSyncStatus: 'failed' };
+    }
+
+    const outcome = interpretSyncResult(result);
+
+    if (!outcome.synced) {
+      await recordSheetSync(kind, id, 'failed', `Sheets sync failed: ${outcome.code}`);
       return { sheetsSynced: false, sheetsSyncStatus: 'failed' };
     }
 

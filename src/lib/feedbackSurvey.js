@@ -192,6 +192,26 @@ export function buildProblemSheetPayload(profile, values) {
   };
 }
 
+/**
+ * Decide what the browser may claim about the Google Sheets copy.
+ *
+ * The Edge Function answers { success: true, row: n } only after Apps Script
+ * confirms the appended row. Anything else — a rejected script, an unreadable
+ * response, a missing row number — is a failed copy, never a success.
+ */
+export function interpretSyncResult(result) {
+  if (result?.success === true && typeof result?.row === 'number' && result.row > 1) {
+    return { synced: true, code: null };
+  }
+
+  const code =
+    typeof result?.error?.code === 'string' && result.error.code
+      ? result.error.code.slice(0, 60)
+      : 'not_confirmed';
+
+  return { synced: false, code };
+}
+
 /** The six answer fields only — what the SQL function accepts. */
 export function feedbackSurveyPayload(values) {
   return {

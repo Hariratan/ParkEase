@@ -5,6 +5,7 @@ import {
   PROBLEM_SEVERITIES,
   buildFeedbackSheetPayload,
   buildProblemSheetPayload,
+  interpretSyncResult,
   emptyFeedbackSurvey,
   emptyProblemReport,
   feedbackSurveyPayload,
@@ -187,5 +188,29 @@ describe('validation', () => {
     ).toBeTruthy();
 
     expect(validateProblemReport(problemValues)).toEqual({});
+  });
+});
+
+describe('sync result interpretation', () => {
+  it('accepts only a confirmed row number', () => {
+    expect(interpretSyncResult({ success: true, row: 42 })).toEqual({ synced: true, code: null });
+  });
+
+  it('treats success without a row as a failed copy', () => {
+    expect(interpretSyncResult({ success: true })).toEqual({
+      synced: false,
+      code: 'not_confirmed',
+    });
+  });
+
+  it('carries the script error code through', () => {
+    expect(interpretSyncResult({ success: false, error: { code: 'headers_mismatch' } })).toEqual({
+      synced: false,
+      code: 'headers_mismatch',
+    });
+  });
+
+  it('treats a missing response as a failed copy', () => {
+    expect(interpretSyncResult(null)).toEqual({ synced: false, code: 'not_confirmed' });
   });
 });
