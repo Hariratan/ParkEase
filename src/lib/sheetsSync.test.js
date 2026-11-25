@@ -249,6 +249,28 @@ describe('sync-to-google-sheets handler', () => {
     expect(payload.error.code).toBe('headers_mismatch');
   });
 
+  it('names the fields of a legacy reply so a stale deployment is obvious', async () => {
+    installFetch(fakeResponse({ status: 'ok', message: 'row added' }));
+
+    const response = await handleRequest(makeRequest({ action: 'ping' }, { token: '' }));
+    const payload = await response.json();
+
+    expect(response.status).toBe(502);
+    expect(payload.error.code).toBe('script_rejected');
+    expect(payload.error.message).toContain('status, message');
+    expect(payload.error.message).toMatch(/older version/i);
+  });
+
+  it('passes a plain-string error from an older script through', async () => {
+    installFetch(fakeResponse({ success: false, error: 'Invalid shared secret' }));
+
+    const response = await handleRequest(makeRequest({ action: 'ping' }, { token: '' }));
+    const payload = await response.json();
+
+    expect(response.status).toBe(502);
+    expect(payload.error.message).toBe('Invalid shared secret');
+  });
+
   it('treats a non-JSON reply as a failure', async () => {
     installFetch(fakeResponse('<html>Sign in – Google Accounts</html>'));
 
@@ -321,6 +343,36 @@ describe('sync-to-google-sheets handler', () => {
     // No session to read a profile from: the payload identity is used as-is.
     expect(sent.row[0]).toBe('ParkEase Test');
     expect(sent.row[1]).toBe('test@example.com');
+  });
+
+  it('lets the app\'s own client headers through the preflight', async () => {
+    // supabaseClient.js sets x-application-name globally; the browser sends it in
+    // the preflight, and a missing entry in Access-Control-Allow-Headers means the
+    // POST is never sent (the "OPTIONS 200, no POST" bug).
+    const response = await handleRequest(
+      new Request('https://function.test/sync', {
+        method: 'OPTIONS',
+        headers: {
+          origin: 'https://parkease-theta.vercel.app',
+          'access-control-request-method': 'POST',
+          'access-control-request-headers':
+            'authorization,apikey,content-type,x-client-info,x-application-name',
+        },
+      }),
+    );
+
+    const allowed = response.headers.get('access-control-allow-headers') ?? '';
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('access-control-allow-origin')).toBe('*');
+    expect(allowed).toContain('x-application-name');
+    expect(allowed).toContain('authorization');
+    expect(response.headers.get('access-control-allow-methods')).toContain('POST');
+  });
+
+  it('keeps x-application-name allowed even without a preflight echo', async () => {
+    const response = await handleRequest(new Request('https://function.test/sync', { method: 'OPTIONS' }));
+    expect(response.headers.get('access-control-allow-headers')).toContain('x-application-name');
   });
 
   it('answers ping without any session, for the Supabase dashboard tester', async () => {
