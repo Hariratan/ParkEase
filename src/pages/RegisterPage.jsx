@@ -5,9 +5,12 @@ import AuthShell from '../components/shared/AuthShell';
 import Button from '../components/ui/Button';
 import Alert from '../components/ui/Alert';
 import { Checkbox, Input, Select } from '../components/ui/Field';
+import ResendVerification from '../components/shared/ResendVerification';
+import TurnstileField, { isTurnstileEnabled } from '../components/shared/TurnstileField';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { validateRegisterForm } from '../lib/validation';
+import { normalizeEmail } from '../services/authService';
 import { ROUTES, VEHICLE_TYPES } from '../lib/constants';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 
@@ -31,7 +34,13 @@ export default function RegisterPage() {
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [confirmationSent, setConfirmationSent] = useState(false);
+  const [pendingEmail, setPendingEmail] = useState('');
+  const [alreadyRegistered, setAlreadyRegistered] = useState(false);
+
+  // Turnstile is optional: without VITE_TURNSTILE_SITE_KEY nothing renders and
+  // the flow is identical to before.
+  const [captchaToken, setCaptchaToken] = useState('');
+  const [captchaRun, setCaptchaRun] = useState(0);
 
   const update = (field) => (event) => {
     const value = event.target.type === 'checkbox' ? event.target.checked : event.target.value;
@@ -46,34 +55,47 @@ export default function RegisterPage() {
     setErrors(validation.errors);
     if (!validation.valid) return;
 
+    if (isTurnstileEnabled && !captchaToken) {
+      setFormError('Complete the verification challenge before creating the account.');
+      return;
+    }
+
     setLoading(true);
     setFormError('');
     try {
-      const result = await signUp(values);
+      const result = await signUp({ ...values, email: normalizeEmail(values.email), captchaToken });
       if (result.needsEmailConfirmation) {
-        setConfirmationSent(true);
+        setPendingEmail(normalizeEmail(values.email));
+        setAlreadyRegistered(Boolean(result.alreadyRegistered));
         return;
       }
       toast.success('Account created', 'Your profile is ready. Choose a block and start searching.');
       navigate(ROUTES.dashboard, { replace: true });
     } catch (error) {
       setFormError(error.message || 'The account could not be created.');
+      setCaptchaToken('');
+      setCaptchaRun((value) => value + 1);
     } finally {
       setLoading(false);
     }
   };
 
-  if (confirmationSent) {
+  if (pendingEmail) {
     return (
       <AuthShell
         title="Check your inbox"
-        subtitle="Your account was created, but Supabase requires email confirmation before you can sign in."
+        subtitle={`Your account needs one more step: confirm the email address ${pendingEmail}.`}
       >
-        <Alert tone="info" title="One more step">
-          Open the verification link sent to {values.email || 'your email address'}, then return here
-          and sign in. If nothing arrives in a few minutes, check the spam folder or ask the
-          administrator to confirm the account.
+        <Alert tone="info" title={alreadyRegistered ? 'This address already has an account' : 'One more step'}>
+          {alreadyRegistered
+            ? 'We did not send a new message automatically, because this address is already registered. Sign in with your password — or, if the account is still unconfirmed, resend the verification email below.'
+            : 'Open the verification link we just sent. Verification links expire; when yours does, resend it below rather than signing up again.'}
         </Alert>
+
+        <div className="mt-5">
+          <ResendVerification email={pendingEmail} />
+        </div>
+
         <div className="mt-5 flex flex-wrap gap-2">
           <Button to={ROUTES.login} variant="primary">
             Go to sign in
@@ -82,6 +104,10 @@ export default function RegisterPage() {
             Back to overview
           </Button>
         </div>
+
+        <p className="mt-4 text-xs leading-relaxed text-ink-faint">
+          Unconfirmed accounts cannot hold or book a slot until the address is confirmed.
+        </p>
       </AuthShell>
     );
   }
@@ -123,7 +149,7 @@ export default function RegisterPage() {
           value={values.email}
           onChange={update('email')}
           error={errors.email}
-          hint="Use an address you can open — password reset links are sent here."
+          hint="Use an address you can open — the verification link and password resets go here."
           required
         />
 
@@ -185,6 +211,8 @@ export default function RegisterPage() {
           onChange={update('acceptTerms')}
           error={errors.acceptTerms}
         />
+
+        <TurnstileField key={captchaRun} onToken={setCaptchaToken} action="signup" />
 
         <Button type="submit" className="w-full" size="lg" loading={loading} icon={UserPlus}>
           {loading ? 'Creating account…' : 'Create account'}

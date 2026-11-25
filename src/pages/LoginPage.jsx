@@ -5,6 +5,8 @@ import AuthShell from '../components/shared/AuthShell';
 import Button from '../components/ui/Button';
 import Alert from '../components/ui/Alert';
 import { Input } from '../components/ui/Field';
+import ResendVerification from '../components/shared/ResendVerification';
+import TurnstileField, { isTurnstileEnabled } from '../components/shared/TurnstileField';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { validateLoginForm } from '../lib/validation';
@@ -25,6 +27,12 @@ export default function LoginPage() {
   const [formError, setFormError] = useState('');
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [unconfirmed, setUnconfirmed] = useState(false);
+
+  // Turnstile tokens are single-use, so a remount gives the next attempt a
+  // fresh challenge. Without the site key these stay inert.
+  const [captchaToken, setCaptchaToken] = useState('');
+  const [captchaRun, setCaptchaRun] = useState(0);
 
   // Only a same-origin path is honoured, so a crafted link cannot bounce the
   // user to another site after sign-in.
@@ -34,6 +42,7 @@ export default function LoginPage() {
     setValues((current) => ({ ...current, [field]: event.target.value }));
     setErrors((current) => ({ ...current, [field]: undefined }));
     setFormError('');
+    setUnconfirmed(false);
   };
 
   const handleSubmit = async (event) => {
@@ -42,15 +51,25 @@ export default function LoginPage() {
     setErrors(validation.errors);
     if (!validation.valid) return;
 
+    if (isTurnstileEnabled && !captchaToken) {
+      setFormError('Complete the verification challenge, then sign in again.');
+      return;
+    }
+
     setLoading(true);
     setFormError('');
+    setUnconfirmed(false);
     try {
-      const profile = await signIn(values);
+      const profile = await signIn({ ...values, captchaToken });
       toast.success('Signed in', `Welcome back${profile?.full_name ? `, ${profile.full_name.split(' ')[0]}` : ''}.`);
       if (redirectTo) navigate(redirectTo, { replace: true });
       else navigate(profile?.role === 'admin' ? ROUTES.admin : ROUTES.dashboard, { replace: true });
     } catch (error) {
-      setFormError(error.message || 'Unable to sign in. Please check your details and try again.');
+      const message = error.message || 'Unable to sign in. Please check your details and try again.';
+      setFormError(message);
+      setUnconfirmed(/confirm your email address/i.test(message));
+      setCaptchaToken('');
+      setCaptchaRun((value) => value + 1);
     } finally {
       setLoading(false);
     }
@@ -77,6 +96,10 @@ export default function LoginPage() {
     >
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
         {formError ? <Alert tone="danger" title="Could not sign in">{formError}</Alert> : null}
+
+        {unconfirmed ? (
+          <ResendVerification email={values.email} />
+        ) : null}
 
         <Input
           label="Email address"
@@ -124,6 +147,8 @@ export default function LoginPage() {
             </Link>
           </div>
         </div>
+
+        <TurnstileField key={captchaRun} onToken={setCaptchaToken} action="login" />
 
         <Button type="submit" className="w-full" size="lg" loading={loading} icon={LogIn}>
           {loading ? 'Signing in…' : 'Sign in'}

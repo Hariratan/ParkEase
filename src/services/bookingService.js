@@ -13,7 +13,7 @@ const PREVIEW_MESSAGE =
 
 /** Messages written for students by the booking functions. */
 const SAFE_BOOKING_MESSAGE =
-  /^(You already have|You need to sign in|That slot|That booking|Your slot hold|Your booking|Choose a|This booking|That would make|Another booking|Slot booking is|You can only|You do not have permission|Please check)/i;
+  /^(You already have|You need to sign in|That slot|That booking|Your slot hold|Your booking|Choose a|This booking|That would make|Another booking|Slot booking is|You can only|You do not have permission|Please check|Cannot reduce|Cannot set|Delete at most|Select at least|Confirm your email|A slot and its new state)/i;
 
 function toBookingError(error) {
   const message = String(error?.message || '');
@@ -99,6 +99,27 @@ export async function adminCancelBooking(bookingId, reason = null) {
 
 export async function adminUpdateBookingSettings(payload) {
   return callRpc('admin_update_booking_settings', { p_payload: payload });
+}
+
+/**
+ * Archive historical bookings. The database refuses an active or still-running
+ * booking per row and reports every skip, so the caller can show exactly what
+ * happened instead of guessing.
+ *
+ * @returns {Promise<{requested:number, deletedCount:number, deletedIds:string[],
+ *   skipped:Array<{id:string, slotCode:string|null, reason:string}>, result:string}>}
+ */
+export async function adminDeleteBookings(bookingIds, reason = null) {
+  const ids = Array.isArray(bookingIds) ? bookingIds.filter(Boolean) : [];
+  if (ids.length === 0) {
+    throw new AppError('Select at least one booking to delete.', {
+      code: ERROR_CODES.validation,
+    });
+  }
+  return callRpc('admin_delete_bookings', {
+    p_booking_ids: ids,
+    p_reason: reason ?? null,
+  });
 }
 
 export async function adminSetSlotActive(slotId, active) {

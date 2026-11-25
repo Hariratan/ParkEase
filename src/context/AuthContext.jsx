@@ -1,6 +1,8 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  fetchProfileForUser,
   getInitialSession,
+  loadCurrentProfile,
   onAuthStateChange,
   requestPasswordReset,
   saveProfile,
@@ -17,8 +19,10 @@ export function AuthProvider({ children }) {
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [initialised, setInitialised] = useState(false);
+  const mounted = useRef(true);
 
   useEffect(() => {
+    mounted.current = true;
     let active = true;
 
     getInitialSession()
@@ -36,20 +40,36 @@ export function AuthProvider({ children }) {
         setInitialised(true);
       });
 
-    const unsubscribe = onAuthStateChange(async (event, session) => {
+    const unsubscribe = onAuthStateChange((event, session) => {
       if (!active) return;
+
       if (event === 'SIGNED_OUT') {
         setProfile(null);
         return;
       }
-      if (event === 'SIGNED_IN' && session?.user) {
-        const result = await getInitialSession();
-        if (active) setProfile(result?.profile ?? null);
+
+      if ((event === 'SIGNED_IN' || event === 'USER_UPDATED') && session?.user) {
+        // Never call back into supabase.auth from inside this callback: the
+        // client holds its auth lock while emitting the event, and a getSession()
+        // call here can wait on that lock forever. Deferring the profile read to
+        // the next tick releases the lock first; it also de-duplicates the burst
+        // of events a page load with #access_token in the URL produces.
+        const user = session.user;
+        window.setTimeout(() => {
+          fetchProfileForUser(user)
+            .then((next) => {
+              if (active && next) setProfile(next);
+            })
+            .catch(() => {
+              // A profile read failure must not sign the person out.
+            });
+        }, 0);
       }
     });
 
     return () => {
       active = false;
+      mounted.current = false;
       unsubscribe?.();
     };
   }, []);
@@ -69,6 +89,13 @@ export function AuthProvider({ children }) {
   const signOut = useCallback(async () => {
     await signOutRequest();
     setProfile(null);
+  }, []);
+
+  /** Re-read the session and profile (used by the email-confirmation page). */
+  const refreshProfile = useCallback(async () => {
+    const next = await loadCurrentProfile();
+    if (mounted.current) setProfile(next);
+    return next;
   }, []);
 
   const updateProfile = useCallback(
@@ -92,11 +119,12 @@ export function AuthProvider({ children }) {
       signIn,
       signUp,
       signOut,
+      refreshProfile,
       updateProfile,
       requestPasswordReset,
       updatePassword: updatePasswordRequest,
     }),
-    [profile, loading, initialised, signIn, signUp, signOut, updateProfile],
+    [profile, loading, initialised, signIn, signUp, signOut, refreshProfile, updateProfile],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

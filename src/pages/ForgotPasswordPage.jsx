@@ -1,3 +1,4 @@
+// src/pages/ForgotPasswordPage.jsx
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { MailCheck, Send } from 'lucide-react';
@@ -5,7 +6,9 @@ import AuthShell from '../components/shared/AuthShell';
 import Button from '../components/ui/Button';
 import Alert from '../components/ui/Alert';
 import { Input } from '../components/ui/Field';
+import TurnstileField, { isTurnstileEnabled } from '../components/shared/TurnstileField';
 import { useAuth } from '../context/AuthContext';
+import { normalizeEmail } from '../services/authService';
 import { validateEmailField } from '../lib/validation';
 import { ROUTES } from '../lib/constants';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
@@ -19,6 +22,8 @@ export default function ForgotPasswordPage() {
   const [formError, setFormError] = useState('');
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState('');
+  const [captchaRun, setCaptchaRun] = useState(0);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -26,16 +31,23 @@ export default function ForgotPasswordPage() {
     setError(emailError || '');
     if (emailError) return;
 
+    if (isTurnstileEnabled && !captchaToken) {
+      setFormError('Complete the verification challenge, then send the link again.');
+      return;
+    }
+
     setLoading(true);
     setFormError('');
     try {
-      const result = await requestPasswordReset(email);
+      const result = await requestPasswordReset(normalizeEmail(email), captchaToken);
       setSent(true);
       if (result?.preview) {
         setFormError('');
       }
     } catch (err) {
       setFormError(err.message || 'The reset email could not be sent.');
+      setCaptchaToken('');
+      setCaptchaRun((value) => value + 1);
     } finally {
       setLoading(false);
     }
@@ -59,7 +71,7 @@ export default function ForgotPasswordPage() {
           <Alert tone="success" title="Reset link prepared">
             {isPreview
               ? 'Preview mode has no email service. Configure Supabase to send real reset emails to your students.'
-              : `If an account exists for ${email}, a reset link is on its way. Open it on this device to choose a new password.`}
+              : `If an account exists for ${normalizeEmail(email)}, a reset link is on its way. Open it on this device to choose a new password. If it does not arrive, check the spam folder before asking for another.`}
           </Alert>
           <Button to={ROUTES.login} variant="primary" className="w-full">
             Return to sign in
@@ -86,6 +98,8 @@ export default function ForgotPasswordPage() {
             required
             icon={MailCheck}
           />
+
+          <TurnstileField key={captchaRun} onToken={setCaptchaToken} action="password-reset" />
 
           <Button type="submit" className="w-full" size="lg" loading={loading} icon={Send}>
             {loading ? 'Sending…' : 'Send reset link'}

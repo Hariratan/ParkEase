@@ -171,12 +171,14 @@ try {
   check('clients may mark notifications read', clientPrivileges[0].notif_read_at === true);
 
   // ------------------------------------------------------------------- users
+  // These four stand in for real students: their email is confirmed, exactly as
+  // Supabase Auth records it once the verification link has been opened.
   await exec(`
-    insert into auth.users (id, email, raw_user_meta_data) values
-      ('${STUDENT}', 'student@test.in', '{"full_name":"Test Student","vehicle_preference":"four-wheeler"}'),
-      ('${OTHER}', 'other@test.in', '{"full_name":"Other Student","vehicle_preference":"two-wheeler"}'),
-      ('${ADMIN}', 'admin@test.in', '{"full_name":"Test Admin"}'),
-      ('${THIRD}', 'third@test.in', '{"full_name":"Third Student"}');
+    insert into auth.users (id, email, raw_user_meta_data, email_confirmed_at) values
+      ('${STUDENT}', 'student@test.in', '{"full_name":"Test Student","vehicle_preference":"four-wheeler"}', now()),
+      ('${OTHER}', 'other@test.in', '{"full_name":"Other Student","vehicle_preference":"two-wheeler"}', now()),
+      ('${ADMIN}', 'admin@test.in', '{"full_name":"Test Admin"}', now()),
+      ('${THIRD}', 'third@test.in', '{"full_name":"Third Student"}', now());
   `);
   await exec(`select public.grant_admin_role('admin@test.in');`);
 
@@ -482,6 +484,186 @@ try {
        (user_id, slot_id, parking_location_id, vehicle_type, status, starts_at, expires_at, duration_hours)
      values ('${THIRD}', '${twoSlots[1].id}', '${areaId}', 'two-wheeler', 'active', now(), now() + interval '1 hour', 1);`,
   );
+
+  // ------------------------------------------------- capacity goes down (0011)
+  await exec(`reset role;`);
+  await exec(`delete from public.rate_limit_events; delete from public.booking_holds;`);
+
+  await exec(`set role authenticated; set request.jwt.claim.sub='${ADMIN}'; set request.jwt.claim.email='admin@test.in';`);
+  const lowered = (await q(
+    `with r as (select public.admin_update_booking_settings('{"fourWheelerCapacity":105}'::jsonb) as s)
+     select (s).four_wheeler_capacity as capacity from r`,
+  ))[0];
+  check('an administrator can lower the capacity', lowered.capacity === 105);
+  check('slots above the new capacity are out of service',
+    (await q(`select count(*)::int as n from public.parking_slots
+              where parking_location_id = '${areaId}' and vehicle_type = 'four-wheeler'
+                and public.slot_number(code) > 105 and is_active`))[0].n === 0);
+  check('lowering a capacity keeps every slot row',
+    (await q(`select count(*)::int as n from public.parking_slots
+              where parking_location_id = '${areaId}' and vehicle_type = 'four-wheeler'`))[0].n === 110);
+  check('a lowered capacity survives a re-read',
+    (await q(`select four_wheeler_capacity as c from public.booking_settings where id`))[0].c === 105);
+
+  await q(`select public.admin_update_booking_settings('{"fourWheelerCapacity":110}'::jsonb)`);
+  check('raising it again restores the slots the reduction disabled',
+    (await q(`select count(*)::int as n from public.parking_slots
+              where parking_location_id = '${areaId}' and vehicle_type = 'four-wheeler'
+                and public.slot_number(code) between 106 and 109 and is_active`))[0].n === 4);
+  check('a slot an administrator disabled stays disabled after a capacity change',
+    (await q(`select is_active from public.parking_slots
+              where parking_location_id = '${areaId}' and code = 'C110'`))[0].is_active === false);
+
+  // A booked slot above the new capacity blocks the reduction, atomically.
+  await exec(`reset role;`);
+  const highSlot = (await q(`select id from public.parking_slots
+                             where parking_location_id = '${areaId}' and code = 'C108'`))[0].id;
+  await exec(`
+    insert into public.parking_bookings
+      (user_id, slot_id, parking_location_id, vehicle_type, status, starts_at, expires_at, duration_hours)
+    values ('${OTHER}', '${highSlot}', '${areaId}', 'four-wheeler', 'active', now(), now() + interval '1 hour', 1);
+  `);
+  await exec(`set role authenticated; set request.jwt.claim.sub='${ADMIN}'; set request.jwt.claim.email='admin@test.in';`);
+  await expectMessage('an unsafe reduction names the slot that blocks it',
+    `select public.admin_update_booking_settings('{"fourWheelerCapacity":100}'::jsonb);`, /C108/);
+  check('a refused reduction leaves the capacity unchanged',
+    (await q(`select four_wheeler_capacity as c from public.booking_settings where id`))[0].c === 110);
+  check('a refused reduction leaves the booked slot in service',
+    (await q(`select is_active from public.parking_slots where id = '${highSlot}'`))[0].is_active === true);
+  await exec(`reset role; delete from public.parking_bookings where slot_id = '${highSlot}';`);
+
+  // ------------------------------------------------------ slot toggle (0011)
+  await exec(`set role authenticated; set request.jwt.claim.sub='${ADMIN}'; set request.jwt.claim.email='admin@test.in';`);
+  const toggleSlot = (await q(`select id from public.parking_slots
+                               where parking_location_id = '${areaId}' and code = 'C050'`))[0].id;
+  const off = (await q(`with r as (select public.admin_set_slot_active('${toggleSlot}', false) as s)
+                        select (s).is_active as active from r`))[0];
+  check('an available slot can be taken out of service', off.active === false);
+  const on = (await q(`with r as (select public.admin_set_slot_active('${toggleSlot}', true) as s)
+                       select (s).is_active as active from r`))[0];
+  check('the same slot can be brought back into service', on.active === true);
+  check('the toggle writes an audit row',
+    (await q(`select count(*)::int as n from public.booking_audit
+              where slot_id = '${toggleSlot}' and action = 'admin.slot.update'`))[0].n >= 2);
+
+  // A live hold blocks deactivation instead of being deleted silently.
+  await exec(`reset role; delete from public.rate_limit_events; delete from public.booking_holds;`);
+  await exec(`set role authenticated; set request.jwt.claim.sub='${OTHER}'; set request.jwt.claim.email='other@test.in';`);
+  const holdSlot = (await q(`select id from public.parking_slots
+                             where parking_location_id = '${areaId}' and code = 'C060'`))[0].id;
+  await q(`select public.create_booking_hold('${holdSlot}')`);
+  await exec(`set role authenticated; set request.jwt.claim.sub='${ADMIN}'; set request.jwt.claim.email='admin@test.in';`);
+  await expectMessage('a held slot cannot be taken out of service',
+    `select public.admin_set_slot_active('${holdSlot}', false)`, /on hold/);
+  check('the hold survives a refused deactivation',
+    (await q(`select count(*)::int as n from public.booking_holds where slot_id = '${holdSlot}'`))[0].n === 1);
+
+  // Reactivating a slot above the capacity asks for a capacity change first.
+  await exec(`reset role; delete from public.booking_holds;`);
+  await exec(`set role authenticated; set request.jwt.claim.sub='${ADMIN}'; set request.jwt.claim.email='admin@test.in';`);
+  await q(`select public.admin_update_booking_settings('{"fourWheelerCapacity":105}'::jsonb)`);
+  const beyondSlot = (await q(`select id from public.parking_slots
+                               where parking_location_id = '${areaId}' and code = 'C107'`))[0].id;
+  await expectMessage('a slot beyond the capacity cannot be reactivated',
+    `select public.admin_set_slot_active('${beyondSlot}', true)`, /beyond the current/);
+  await q(`select public.admin_update_booking_settings('{"fourWheelerCapacity":110}'::jsonb)`);
+
+  // ------------------------------------------- booking deletion (0011)
+  await exec(`reset role;`);
+  const keepSlot = (await q(`select id from public.parking_slots
+                             where parking_location_id = '${areaId}' and code = 'C070'`))[0].id;
+  const oldBooking = (await q(`
+    insert into public.parking_bookings
+      (user_id, slot_id, parking_location_id, vehicle_type, status, starts_at, expires_at, duration_hours)
+    values ('${OTHER}', '${keepSlot}', '${areaId}', 'four-wheeler', 'expired',
+            now() - interval '3 hours', now() - interval '2 hours', 1)
+    returning id
+  `))[0].id;
+  const liveBooking = (await q(`
+    insert into public.parking_bookings
+      (user_id, slot_id, parking_location_id, vehicle_type, status, starts_at, expires_at, duration_hours)
+    values ('${OTHER}', '${keepSlot}', '${areaId}', 'four-wheeler', 'active',
+            now(), now() + interval '1 hour', 1)
+    returning id
+  `))[0].id;
+
+  await exec(`set role authenticated; set request.jwt.claim.sub='${ADMIN}'; set request.jwt.claim.email='admin@test.in';`);
+  const listBefore = (await q(`select public.admin_list_bookings(null, 200) as p`))[0].p;
+  check('the administrator list marks a historical booking deletable',
+    listBefore.bookings.find((b) => b.id === oldBooking)?.deletable === true);
+  check('the administrator list never marks an active booking deletable',
+    listBefore.bookings.find((b) => b.id === liveBooking)?.deletable === false);
+
+  const activeAttempt = (await q(
+    `select public.admin_delete_bookings(array['${liveBooking}']::uuid[], 'test') as result`,
+  ))[0].result;
+  check('an active booking cannot be deleted', activeAttempt.deletedCount === 0);
+  check('the refused deletion explains why', activeAttempt.skipped[0]?.reason === 'active_booking');
+
+  const deletion = (await q(
+    `select public.admin_delete_bookings(array['${oldBooking}']::uuid[], 'test archive') as result`,
+  ))[0].result;
+  check('an administrator can archive a historical booking', deletion.deletedCount === 1);
+  check('the archive reports success', deletion.result === 'success');
+  check('the archived booking leaves the administrator list',
+    !(await q(`select public.admin_list_bookings(null, 200) as p`))[0].p.bookings.some((b) => b.id === oldBooking));
+  await exec(`reset role;`);
+  check('the archived booking is not destroyed',
+    (await q(`select deleted_at, deleted_by from public.parking_bookings where id = '${oldBooking}'`))[0].deleted_at !== null);
+  await exec(`set role authenticated; set request.jwt.claim.sub='${ADMIN}'; set request.jwt.claim.email='admin@test.in';`);
+  check('archiving writes an audit row',
+    (await q(`select count(*)::int as n from public.booking_audit
+              where booking_id = '${oldBooking}' and action = 'admin.booking.delete'`))[0].n === 1);
+  check('archiving queues one Telegram alert',
+    (await q(`select count(*)::int as n from public.telegram_events
+              where event_type = 'admin_booking_deleted'`))[0].n === 1);
+  const repeatAttempt = (await q(
+    `select public.admin_delete_bookings(array['${oldBooking}']::uuid[], 'again') as result`,
+  ))[0].result;
+  check('archiving the same booking twice deletes nothing and says why',
+    repeatAttempt.deletedCount === 0 && repeatAttempt.skipped[0]?.reason === 'already_deleted');
+
+  // A booking released before its window ran out is over: it can be archived now.
+  await exec(`reset role;`);
+  const releasedSlot = (await q(`select id from public.parking_slots
+                                 where parking_location_id = '${areaId}' and code = 'C080'`))[0].id;
+  const earlyReleased = (await q(`
+    insert into public.parking_bookings
+      (user_id, slot_id, parking_location_id, vehicle_type, status, starts_at, expires_at, duration_hours, ended_at)
+    values ('${THIRD}', '${releasedSlot}', '${areaId}', 'four-wheeler', 'released',
+            now(), now() + interval '3 hours', 3, now())
+    returning id
+  `))[0].id;
+  await exec(`set role authenticated; set request.jwt.claim.sub='${ADMIN}'; set request.jwt.claim.email='admin@test.in';`);
+  const releasedDelete = (await q(
+    `select public.admin_delete_bookings(array['${earlyReleased}']::uuid[], 'early release') as result`,
+  ))[0].result;
+  check('a booking released early can be archived before its window ends',
+    releasedDelete.deletedCount === 1);
+
+  await exec(`set role authenticated; set request.jwt.claim.sub='${OTHER}'; set request.jwt.claim.email='other@test.in';`);
+  check('the student history no longer shows an archived booking',
+    !(await q(`select public.get_my_bookings(50) as p`))[0].p.history.some((b) => b.id === oldBooking));
+  await expectFailure('a student cannot delete bookings',
+    `select public.admin_delete_bookings(array['${liveBooking}']::uuid[], 'nope');`);
+
+  // ------------------------------ email verification enforcement (0011)
+  await exec(`reset role; delete from public.rate_limit_events; delete from public.booking_holds;`);
+  const UNVERIFIED = '55555555-5555-5555-5555-555555555555';
+  await exec(`
+    insert into auth.users (id, email, raw_user_meta_data, email_confirmed_at)
+    values ('${UNVERIFIED}', 'new.signup@test.in', '{"full_name":"New Signup"}', null);
+  `);
+  const freeSlot = (await q(`select id from public.parking_slots
+                             where parking_location_id = '${areaId}' and code = 'C020'`))[0].id;
+  await exec(`set role authenticated; set request.jwt.claim.sub='${UNVERIFIED}'; set request.jwt.claim.email='new.signup@test.in';`);
+  await expectMessage('an unconfirmed account cannot hold a slot',
+    `select public.create_booking_hold('${freeSlot}');`, /Confirm your email address/);
+
+  await exec(`reset role; set request.jwt.claim.sub='${ADMIN}'; set request.jwt.claim.email='admin@test.in'; set role service_role;`);
+  const cleanupPreview = (await q(`select public.cleanup_unverified_accounts(7, true) as r`))[0].r;
+  check('unverified cleanup is a dry run by default', cleanupPreview.dryRun === true);
+  check('unverified cleanup keeps an account that is still fresh', cleanupPreview.candidates === 0);
 
   console.log(failures === 0 ? `\nALL ${passes} BOOKING CHECKS PASSED` : `\n${failures} BOOKING CHECK(S) FAILED (${passes} passed)`);
   process.exit(failures === 0 ? 0 : 1);

@@ -1,3 +1,4 @@
+// src/lib/secretsContract.test.js
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -115,7 +116,7 @@ describe('migration history', () => {
     .filter((file) => file.endsWith('.sql'))
     .sort();
 
-  it('keeps 0001–0007 and adds only the notification migrations', () => {
+  it('keeps 0001–0007 and adds only the later feature migrations', () => {
     expect(migrations).toEqual([
       '0001_enums.sql',
       '0002_core_tables.sql',
@@ -127,6 +128,7 @@ describe('migration history', () => {
       '0008_telegram_notifications.sql',
       '0009_notification_details.sql',
       '0010_parking_bookings.sql',
+      '0011_capacity_slots_booking_deletion.sql',
     ]);
   });
 

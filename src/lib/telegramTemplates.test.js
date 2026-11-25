@@ -128,6 +128,41 @@ describe('message templates', () => {
     expect(message.text).toContain('ParkEase notification test');
   });
 
+  it('renders an administrator booking deletion with the count and result', () => {
+    const message = buildMessage(event('admin_booking_deleted', {
+      admin_email: 'ad•••@lpu.co.in',
+      count: 3,
+      requested: 4,
+      skipped: 1,
+      slot_codes: 'C021, C034, C042',
+      result: 'partial',
+    }));
+
+    expect(message.text).toContain('Administrator deleted booking records');
+    expect(message.text).toContain('ad•••@lpu.co.in');
+    expect(message.text).toContain('partial');
+    expect(message.text).toContain('C021, C034, C042');
+    expect(message.text).toContain('1 (active or still running)');
+    expect(message.text).toContain('23 Nov 2026, 12:00 AM IST');
+    // A deletion alert can never carry a secret.
+    expect(message.text.toLowerCase()).not.toContain('password');
+    expect(message.text.toLowerCase()).not.toContain('token');
+  });
+
+  it('renders a sign-up burst as a frequency signal, never a verdict', () => {
+    const message = buildMessage(event('suspicious_signup', {
+      domain: 'mailinator.com',
+      count: 7,
+      window_minutes: 30,
+    }));
+
+    expect(message.text).toContain('Repeated unconfirmed sign-ups');
+    expect(message.text).toContain('7 unconfirmed sign-ups');
+    expect(message.text).toContain('mailinator.com');
+    expect(message.text).toContain('frequency signal, not proof');
+    expect(message.text).toContain('names are never used');
+  });
+
   it('refuses to render an unknown event type', () => {
     expect(buildMessage(event('made_up', {}))).toBeNull();
     expect(buildMessage({ event_type: 'student_login' }).text).toContain('ParkEase P07');

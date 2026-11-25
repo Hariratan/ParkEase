@@ -4,6 +4,7 @@ import { mapProfileRow } from './mappers';
 import { AppError, ERROR_CODES, toAppError } from '../lib/errors';
 import { parseWithSchema, profileSchema } from '../lib/schemas';
 import { reportFailedLogin } from './telegramReport';
+import { authCallbackUrl } from '../lib/authLinks';
 
 const AUTH_MESSAGES = [
   [/invalid login credentials/i, 'Unable to sign in. Please check your details and try again.'],
@@ -13,6 +14,17 @@ const AUTH_MESSAGES = [
   [/password should be at least|weak password/i, 'Choose a stronger password: at least 8 characters with a letter and a number.'],
   [/invalid email/i, 'Enter a valid email address.'],
 ];
+
+/** Where Supabase should return the student after a confirmation click. */
+function callbackUrl() {
+  const origin = typeof window === 'undefined' ? '' : window.location.origin;
+  return authCallbackUrl(origin);
+}
+
+/** Email addresses are stored and compared lower-case, trimmed. */
+export function normalizeEmail(value) {
+  return String(value ?? '').trim().toLowerCase();
+}
 
 function mapAuthError(error) {
   if (error?.status === 429) {
@@ -76,6 +88,31 @@ async function ensureProfile(user) {
   return mapProfileRow(created);
 }
 
+/** Profile row for a signed-in user, created on demand. Exported for the auth callback. */
+export async function fetchProfileForUser(user) {
+  if (!user) return null;
+  if (!isSupabaseConfigured) return demo.getSessionUser();
+  return ensureProfile(user);
+}
+
+/**
+ * Read the current session and its profile. Safe to call outside an
+ * onAuthStateChange handler; the callback page uses it to wait for the session
+ * Supabase is restoring from the URL.
+ */
+export async function loadCurrentProfile() {
+  if (!isSupabaseConfigured) return demo.getSessionUser();
+
+  try {
+    const { data } = await supabase.auth.getSession();
+    const user = data?.session?.user;
+    if (!user) return null;
+    return await ensureProfile(user);
+  } catch {
+    return null;
+  }
+}
+
 export async function getInitialSession() {
   if (!isSupabaseConfigured) {
     const profile = demo.getSessionUser();
@@ -95,7 +132,7 @@ export async function getInitialSession() {
   }
 }
 
-export async function signIn({ email, password }) {
+export async function signIn({ email, password, captchaToken = '' }) {
   if (!isSupabaseConfigured) {
     try {
       return { profile: await demo.signIn({ email, password }), isPreview: true };
@@ -109,8 +146,9 @@ export async function signIn({ email, password }) {
 
   try {
     const { data, error } = await supabase.auth.signInWithPassword({
-      email: String(email).trim(),
+      email: normalizeEmail(email),
       password,
+      ...(captchaToken ? { options: { captchaToken } } : {}),
     });
     if (error) {
       // Only a real password rejection is reported. "Email not confirmed",
@@ -133,7 +171,14 @@ export async function signIn({ email, password }) {
   }
 }
 
-export async function signUp({ email, password, fullName, registrationNumber, vehiclePreference }) {
+export async function signUp({
+  email,
+  password,
+  fullName,
+  registrationNumber,
+  vehiclePreference,
+  captchaToken = '',
+}) {
   if (!isSupabaseConfigured) {
     try {
       // Preview mode still hashes the local password (see demoStore).
@@ -158,24 +203,96 @@ export async function signUp({ email, password, fullName, registrationNumber, ve
 
   try {
     const { data, error } = await supabase.auth.signUp({
-      email: String(email).trim(),
+      email: normalizeEmail(email),
       password,
       options: {
+        // Send the confirmation link to the page that finishes the hand-off,
+        // instead of leaving it to the project's Site URL. Supabase only
+        // honours this when the URL is on its Redirect URLs list.
+        emailRedirectTo: callbackUrl(),
         data: {
           full_name: fullName,
           registration_number: registrationNumber || null,
           vehicle_preference: vehiclePreference || null,
         },
+        ...(captchaToken ? { captchaToken } : {}),
       },
     });
     if (error) throw mapAuthError(error);
 
     if (!data.session) {
-      return { profile: null, needsEmailConfirmation: true, isPreview: false };
+      // Supabase returns an empty identities array for an address that already
+      // has an account. Saying "check your inbox" to that person would send them
+      // looking for a message that is not coming, and invites a second sign-up.
+      const alreadyRegistered =
+        Array.isArray(data.user?.identities) && data.user.identities.length === 0;
+
+      return {
+        profile: null,
+        needsEmailConfirmation: true,
+        alreadyRegistered,
+        isPreview: false,
+      };
     }
 
     const profile = await ensureProfile(data.user);
     return { profile, needsEmailConfirmation: false, isPreview: false };
+  } catch (error) {
+    throw mapAuthError(error);
+  }
+}
+
+function formatCooldown(seconds) {
+  const safe = Math.max(1, Math.round(Number(seconds) || 120));
+  if (safe < 60) return `${safe} seconds`;
+  const minutes = Math.round(safe / 60);
+  return `${minutes} minute${minutes === 1 ? '' : 's'}`;
+}
+
+/**
+ * Ask Supabase to send the verification email again.
+ *
+ * The database decides whether this address may ask again (one message every two
+ * minutes, five an hour, plus a global ceiling), so a bounced or abandoned inbox
+ * is not hammered and the project's sending reputation is protected. The RPC is
+ * best-effort: an older deployment without it still resends, with the client
+ * cooldown enforced by the button itself.
+ *
+ * @returns {Promise<{sent: true, retryAfterSeconds: number} | {preview: true}>}
+ */
+export async function resendVerificationEmail(email) {
+  if (!isSupabaseConfigured) return { preview: true };
+
+  const normalized = normalizeEmail(email);
+  if (!/^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$/.test(normalized)) {
+    throw new AppError('Enter a valid email address.', { code: ERROR_CODES.validation });
+  }
+
+  try {
+    const { data, error } = await supabase.rpc('consume_verification_resend', {
+      p_email: normalized,
+    });
+    if (error) throw error;
+    if (data && data.allowed === false) {
+      throw new AppError(
+        `Please wait ${formatCooldown(data.retryAfterSeconds)} before requesting another verification email.`,
+        { code: ERROR_CODES.rateLimit },
+      );
+    }
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    // Missing function on an older project, or a transient read failure: the
+    // resend itself is still safe to attempt.
+  }
+
+  try {
+    const { error } = await supabase.auth.resend({
+      type: 'signup',
+      email: normalized,
+      options: { emailRedirectTo: callbackUrl() },
+    });
+    if (error) throw mapAuthError(error);
+    return { sent: true, retryAfterSeconds: 120 };
   } catch (error) {
     throw mapAuthError(error);
   }
@@ -193,14 +310,17 @@ export async function signOut() {
   }
 }
 
-export async function requestPasswordReset(email) {
+export async function requestPasswordReset(email, captchaToken = '') {
   if (!isSupabaseConfigured) {
     return { preview: true };
   }
 
   try {
     const redirectTo = `${window.location.origin}/reset-password`;
-    const { error } = await supabase.auth.resetPasswordForEmail(String(email).trim(), { redirectTo });
+    const { error } = await supabase.auth.resetPasswordForEmail(normalizeEmail(email), {
+      redirectTo,
+      ...(captchaToken ? { captchaToken } : {}),
+    });
     if (error) throw mapAuthError(error);
     return { preview: false };
   } catch (error) {

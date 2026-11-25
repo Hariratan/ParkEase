@@ -15,7 +15,9 @@ export type TelegramEventType =
   | 'student_registered'
   | 'student_login'
   | 'failed_login'
-  | 'system_test';
+  | 'system_test'
+  | 'admin_booking_deleted'
+  | 'suspicious_signup';
 
 export interface TelegramEventRow {
   id?: string;
@@ -160,6 +162,56 @@ export function buildMessage(event: TelegramEventRow): TelegramMessage | null {
         field('Time', when),
         '',
         `<i>${escapeHtml(PROJECT_LABEL)} · not verified by Supabase Auth</i>`,
+      ].join('\n'),
+    };
+  }
+
+  if (event.event_type === 'admin_booking_deleted') {
+    const count = Number(payload.count) || 0;
+    const requested = Number(payload.requested) || count;
+    const skipped = Number(payload.skipped) || 0;
+    const result = String(payload.result || 'unknown');
+    const slots = payload.slot_codes ? truncate(payload.slot_codes, 120) : null;
+    const admin = payload.admin_email ? truncate(payload.admin_email, 120) : 'not reported';
+
+    return {
+      parseMode: 'HTML',
+      text: [
+        '🗂️ <b>Administrator deleted booking records</b>',
+        '',
+        field('Administrator', admin),
+        field('Deletion result', result),
+        field('Records deleted', String(count)),
+        field('Records requested', String(requested)),
+        skipped > 0 ? field('Records kept', `${skipped} (active or still running)`) : null,
+        slots ? field('Slot references', slots) : null,
+        field('Time', when),
+        '',
+        `<i>${escapeHtml(PROJECT_LABEL)} · recorded by the database</i>`,
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    };
+  }
+
+  if (event.event_type === 'suspicious_signup') {
+    const count = Number(payload.count) || 0;
+    const window = Number(payload.window_minutes) || 30;
+    const domain = payload.domain ? truncate(payload.domain, 120) : 'not reported';
+
+    return {
+      parseMode: 'HTML',
+      text: [
+        '🚩 <b>Repeated unconfirmed sign-ups</b>',
+        '',
+        `<b>${count} unconfirmed sign-ups</b> from one email domain in the last ${window} minutes.`,
+        'This is a frequency signal, not proof of abuse: a shared campus domain can',
+        'look the same. Student names are never used to decide this.',
+        '',
+        field('Email domain', domain),
+        field('Time', when),
+        '',
+        `<i>${escapeHtml(PROJECT_LABEL)} · recorded by the database</i>`,
       ].join('\n'),
     };
   }
