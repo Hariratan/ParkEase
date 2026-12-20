@@ -244,13 +244,6 @@ Selected screens are in [`docs/screenshots/`](docs/screenshots) — landing page
 dashboard, finder, parking details, campus map, feedback, admin overview, parking list, edit form,
 availability, feedback queue, and the mobile layouts.
 
-## Administrator access
-
-Roles are never granted from the browser. After registering the administrator account:
-
-```sql
-select public.grant_admin_role('kumarhariratan@gmail.com');  -- replace with the registered address
-```
 
 The function validates the address, requires an existing account, writes an audit row, and is executable
 only by `service_role` or the database owner. Revoke with `public.revoke_admin_role(...)`; the last
